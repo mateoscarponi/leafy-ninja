@@ -1,0 +1,371 @@
+// Todo el audio se sintetiza con WebAudio: efectos y una música ambiente
+// generativa. No hay archivos de audio que descargar.
+
+const LS_KEY = 'mateo.sound';
+const BAR = 6.4; // segundos por acorde
+const CHORDS = [
+  [53, 57, 60, 64], // Fmaj7
+  [52, 55, 59, 62], // Em7
+  [50, 53, 57, 60], // Dm7
+  [48, 52, 55, 59], // Cmaj7
+];
+const PENTA = [72, 74, 76, 79, 81, 84];
+const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+
+export class AudioEngine {
+  constructor() {
+    this.ctx = null;
+    let stored = null;
+    try {
+      stored = localStorage.getItem(LS_KEY);
+    } catch {
+      /* almacenamiento bloqueado */
+    }
+    this.enabled = stored !== 'off';
+    this.musicOn = false;
+    this._timer = null;
+  }
+
+  get ready() {
+    return !!this.ctx && this.enabled;
+  }
+
+  unlock() {
+    if (!this.ctx) this._init();
+    if (!this.ctx) return;
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.enabled) this._startMusic();
+  }
+
+  setEnabled(on) {
+    this.enabled = on;
+    try {
+      localStorage.setItem(LS_KEY, on ? 'on' : 'off');
+    } catch {
+      /* noop */
+    }
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this.master.gain.cancelScheduledValues(now);
+    this.master.gain.setTargetAtTime(on ? 1 : 0, now, 0.08);
+    if (on) this._startMusic();
+    else this._stopMusic();
+  }
+
+  _init() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const ctx = new AC({ latencyHint: 'interactive' });
+    this.ctx = ctx;
+
+    this.master = ctx.createGain();
+    this.master.gain.value = this.enabled ? 1 : 0;
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -16;
+    comp.knee.value = 12;
+    comp.ratio.value = 3;
+    comp.attack.value = 0.003;
+    comp.release.value = 0.25;
+    this.master.connect(comp).connect(ctx.destination);
+
+    this.sfx = ctx.createGain();
+    this.sfx.gain.value = 0.9;
+    this.sfx.connect(this.master);
+
+    this.music = ctx.createGain();
+    this.music.gain.value = 0;
+    this.music.connect(this.master);
+
+    // Reverb con respuesta al impulso generada.
+    this.reverb = ctx.createConvolver();
+    this.reverb.buffer = this._impulse(2.8);
+    const wet = ctx.createGain();
+    wet.gain.value = 0.42;
+    this.reverb.connect(wet).connect(this.master);
+
+    // Delay para los "plucks" de la música.
+    this.delay = ctx.createDelay(1);
+    this.delay.delayTime.value = BAR / 16;
+    const fb = ctx.createGain();
+    fb.gain.value = 0.34;
+    const dl = ctx.createBiquadFilter();
+    dl.type = 'lowpass';
+    dl.frequency.value = 2400;
+    this.delay.connect(dl).connect(fb).connect(this.delay);
+    dl.connect(this.music);
+    dl.connect(this.reverb);
+
+    // Ruido blanco reutilizable.
+    const len = ctx.sampleRate;
+    this.noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = this.noiseBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  }
+
+  _impulse(seconds) {
+    const ctx = this.ctx;
+    const len = Math.floor(ctx.sampleRate * seconds);
+    const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const ch = buf.getChannelData(c);
+      for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2);
+    }
+    return buf;
+  }
+
+  _tone({ type = 'sine', f0 = 440, f1 = 0, t = 0, dur = 0.15, gain = 0.15, attack = 0.006, dest, send = 0 }) {
+    const ctx = this.ctx;
+    const now = ctx.currentTime + t;
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, now);
+    if (f1) o.frequency.exponentialRampToValueAtTime(f1, now + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(gain, now + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    o.connect(g).connect(dest || this.sfx);
+    if (send) {
+      const s = ctx.createGain();
+      s.gain.value = send;
+      g.connect(s).connect(this.reverb);
+    }
+    o.start(now);
+    o.stop(now + dur + 0.05);
+    return o;
+  }
+
+  _noise({ t = 0, dur = 0.1, gain = 0.1, type = 'bandpass', f0 = 1000, f1 = 0, q = 1, send = 0 }) {
+    const ctx = this.ctx;
+    const now = ctx.currentTime + t;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const filt = ctx.createBiquadFilter();
+    filt.type = type;
+    filt.Q.value = q;
+    filt.frequency.setValueAtTime(f0, now);
+    if (f1) filt.frequency.exponentialRampToValueAtTime(f1, now + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(gain, now + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    src.connect(filt).connect(g).connect(this.sfx);
+    if (send) {
+      const s = this.ctx.createGain();
+      s.gain.value = send;
+      g.connect(s).connect(this.reverb);
+    }
+    src.start(now, Math.random() * 0.5);
+    src.stop(now + dur + 0.05);
+  }
+
+  // ── Efectos ────────────────────────────────────────────────────────────────
+  jump() {
+    if (!this.ready) return;
+    this._tone({ type: 'triangle', f0: 360, f1: 760, dur: 0.16, gain: 0.16 });
+    this._noise({ dur: 0.08, gain: 0.03, f0: 2200, q: 0.8 });
+  }
+
+  doubleJump() {
+    if (!this.ready) return;
+    this._tone({ type: 'triangle', f0: 540, f1: 1180, dur: 0.18, gain: 0.14, send: 0.2 });
+    this._tone({ type: 'sine', f0: 1080, f1: 1620, t: 0.05, dur: 0.14, gain: 0.07 });
+    this._noise({ dur: 0.32, gain: 0.07, f0: 3200, f1: 500, q: 1.4 });
+  }
+
+  // Tercer salto: un remolino de aire con hojas.
+  tripleJump() {
+    if (!this.ready) return;
+    this._tone({ type: 'triangle', f0: 760, f1: 1500, dur: 0.2, gain: 0.11, send: 0.3 });
+    this._tone({ type: 'sine', f0: 1520, f1: 2280, t: 0.06, dur: 0.16, gain: 0.05, send: 0.3 });
+    this._noise({ dur: 0.45, gain: 0.08, f0: 900, f1: 4200, q: 1.2, send: 0.2 });
+  }
+
+  // Hojas pisadas: un susurro corto.
+  leaves(strength = 0.5) {
+    if (!this.ready) return;
+    const s = Math.min(1, Math.max(0.15, strength));
+    this._noise({ dur: 0.1 + s * 0.14, gain: 0.018 + s * 0.035, type: 'highpass', f0: 3200 + Math.random() * 1800, q: 0.7 });
+    this._noise({ t: 0.03, dur: 0.07, gain: 0.012 + s * 0.02, f0: 5200 + Math.random() * 1600, q: 2 });
+  }
+
+  coin() {
+    if (!this.ready) return;
+    this._tone({ type: 'triangle', f0: 1319, t: 0, dur: 0.1, gain: 0.08 });
+    this._tone({ type: 'triangle', f0: 1976, t: 0.06, dur: 0.24, gain: 0.08, send: 0.3 });
+  }
+
+  // La bandera clavándose en el piso.
+  plant() {
+    if (!this.ready) return;
+    this._tone({ type: 'sine', f0: 170, f1: 44, dur: 0.26, gain: 0.26 });
+    this._noise({ dur: 0.12, gain: 0.12, type: 'lowpass', f0: 900 });
+    this._tone({ type: 'square', f0: 420, f1: 280, dur: 0.05, gain: 0.04 });
+  }
+
+  // Fanfarria cálida al conquistar una zona.
+  conquer() {
+    if (!this.ready) return;
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568];
+    notes.forEach((f, i) => this._tone({ type: 'triangle', f0: f, t: 0.08 + i * 0.085, dur: 0.75, gain: 0.075, send: 0.5 }));
+    [261.63, 392, 523.25].forEach((f) => this._tone({ type: 'sine', f0: f, t: 0.5, dur: 1.5, gain: 0.05, attack: 0.08, send: 0.45 }));
+    this._noise({ t: 0.05, dur: 0.9, gain: 0.03, f0: 2400, f1: 6400, q: 0.6, send: 0.4 });
+  }
+
+  land(strength = 1) {
+    if (!this.ready) return;
+    const s = Math.min(1, Math.max(0.15, strength));
+    this._tone({ type: 'sine', f0: 150, f1: 52, dur: 0.14, gain: 0.16 * s });
+    this._noise({ dur: 0.07, gain: 0.05 * s, type: 'lowpass', f0: 600 });
+  }
+
+  collect() {
+    if (!this.ready) return;
+    [1047, 1319, 1568, 2093].forEach((f, i) => this._tone({ type: 'triangle', f0: f, t: i * 0.055, dur: 0.28, gain: 0.08, send: 0.35 }));
+  }
+
+  quest() {
+    if (!this.ready) return;
+    [523, 659, 784, 1047, 1319].forEach((f, i) => this._tone({ type: 'triangle', f0: f, t: i * 0.09, dur: 0.5, gain: 0.07, send: 0.45 }));
+    this._tone({ type: 'sine', f0: 262, t: 0, dur: 1.1, gain: 0.05, attack: 0.05, send: 0.3 });
+  }
+
+  bounce() {
+    if (!this.ready) return;
+    const o = this._tone({ type: 'sine', f0: 180, f1: 900, dur: 0.38, gain: 0.16 });
+    const lfo = this.ctx.createOscillator();
+    const depth = this.ctx.createGain();
+    lfo.frequency.value = 16;
+    depth.gain.value = 40;
+    lfo.connect(depth).connect(o.frequency);
+    lfo.start();
+    lfo.stop(this.ctx.currentTime + 0.42);
+  }
+
+  respawn() {
+    if (!this.ready) return;
+    this._tone({ type: 'sine', f0: 880, f1: 180, dur: 0.42, gain: 0.12 });
+    this._tone({ type: 'triangle', f0: 440, f1: 880, t: 0.5, dur: 0.16, gain: 0.08 });
+  }
+
+  whoosh() {
+    if (!this.ready) return;
+    this._noise({ dur: 0.55, gain: 0.06, f0: 300, f1: 2600, q: 0.9, send: 0.25 });
+  }
+
+  key() {
+    if (!this.ready) return;
+    this._tone({ type: 'square', f0: 2200, f1: 1400, dur: 0.035, gain: 0.025 });
+    this._noise({ dur: 0.03, gain: 0.03, type: 'highpass', f0: 3000 });
+  }
+
+  hover() {
+    if (!this.ready) return;
+    this._tone({ type: 'sine', f0: 1760, dur: 0.05, gain: 0.03 });
+  }
+
+  click() {
+    if (!this.ready) return;
+    this._tone({ type: 'triangle', f0: 880, f1: 1320, dur: 0.09, gain: 0.08 });
+  }
+
+  // ── Música ambiente generativa ─────────────────────────────────────────────
+  _startMusic() {
+    if (this.musicOn || !this.ctx) return;
+    this.musicOn = true;
+    const now = this.ctx.currentTime;
+    this.music.gain.cancelScheduledValues(now);
+    this.music.gain.setTargetAtTime(0.6, now, 1.2);
+    this._bar = 0;
+    this._nextBar = now + 0.15;
+    this._schedule();
+    this._timer = setInterval(() => this._schedule(), 300);
+  }
+
+  _stopMusic() {
+    if (!this.musicOn) return;
+    this.musicOn = false;
+    clearInterval(this._timer);
+    const now = this.ctx.currentTime;
+    this.music.gain.cancelScheduledValues(now);
+    this.music.gain.setTargetAtTime(0, now, 0.25);
+  }
+
+  _schedule() {
+    if (!this.musicOn) return;
+    // Si la pestaña estuvo oculta, no recuperar compases atrasados.
+    if (this._nextBar < this.ctx.currentTime) this._nextBar = this.ctx.currentTime + 0.1;
+    while (this._nextBar < this.ctx.currentTime + 1.5) {
+      this._playBar(this._bar, this._nextBar);
+      this._nextBar += BAR;
+      this._bar++;
+    }
+  }
+
+  _playBar(i, t) {
+    const ctx = this.ctx;
+    const chord = CHORDS[i % CHORDS.length];
+    const end = t + BAR;
+
+    // Pad: dos osciladores desafinados por nota, filtrados.
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 680;
+    lp.Q.value = 0.4;
+    const padGain = ctx.createGain();
+    padGain.gain.setValueAtTime(0, t);
+    padGain.gain.linearRampToValueAtTime(1, t + 2.2);
+    padGain.gain.setValueAtTime(1, end - 0.8);
+    padGain.gain.linearRampToValueAtTime(0, end + 1.6);
+    lp.connect(padGain);
+    padGain.connect(this.music);
+    const padSend = ctx.createGain();
+    padSend.gain.value = 0.5;
+    padGain.connect(padSend).connect(this.reverb);
+    for (const n of chord) {
+      for (const det of [-7, 7]) {
+        const o = ctx.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.value = mtof(n);
+        o.detune.value = det;
+        const g = ctx.createGain();
+        g.gain.value = 0.016;
+        o.connect(g).connect(lp);
+        o.start(t);
+        o.stop(end + 1.8);
+      }
+    }
+
+    // Bajo suave.
+    const b = ctx.createOscillator();
+    b.type = 'sine';
+    b.frequency.value = mtof(chord[0] - 12);
+    const bg = ctx.createGain();
+    bg.gain.setValueAtTime(0, t);
+    bg.gain.linearRampToValueAtTime(0.07, t + 1.2);
+    bg.gain.setValueAtTime(0.07, end - 0.6);
+    bg.gain.linearRampToValueAtTime(0, end + 0.8);
+    b.connect(bg).connect(this.music);
+    b.start(t);
+    b.stop(end + 1);
+
+    // Plucks pentatónicos aleatorios con delay.
+    for (let k = 0; k < 8; k++) {
+      if (Math.random() > 0.4) continue;
+      const tt = t + k * (BAR / 8) + Math.random() * 0.04;
+      const n = PENTA[Math.floor(Math.random() * PENTA.length)];
+      const o = ctx.createOscillator();
+      o.type = 'triangle';
+      o.frequency.value = mtof(n);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, tt);
+      g.gain.exponentialRampToValueAtTime(0.035, tt + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, tt + 1.3);
+      o.connect(g);
+      g.connect(this.music);
+      g.connect(this.delay);
+      o.start(tt);
+      o.stop(tt + 1.4);
+    }
+  }
+}

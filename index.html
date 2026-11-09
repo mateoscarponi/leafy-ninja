@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <title>mateo.dev — Creative Developer</title>
+    <meta name="description" content="mateo.dev — interactive portfolio. Explore a tiny 3D world, play with WASD or the arrow keys, and jump up to three times with Space." />
+    <meta name="theme-color" content="#1E1612" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <canvas id="scene" aria-label="Interactive 3D world" tabindex="-1"></canvas>
+    <div class="vignette" aria-hidden="true"></div>
+    <div class="flash" aria-hidden="true"></div>
+
+    <div id="ui">
+      <header class="brand" data-ui>
+        <a class="logo" href="/" data-route="/" aria-label="Home"><span class="logo-name"></span><sup>©</sup><span class="logo-year"></span></a>
+        <p class="role"></p>
+      </header>
+
+      <nav class="nav" aria-label="Sections" data-ui>
+        <button type="button" class="pill" data-route="/">Explore</button>
+        <button type="button" class="pill" data-route="/works">Works</button>
+        <button type="button" class="pill" data-route="/about">About</button>
+      </nav>
+
+      <aside class="controls" aria-label="Controls" data-ui>
+        <div class="control-row">
+          <div class="keys-cluster" aria-hidden="true">
+            <span class="k k-up">▲</span><span class="k k-left">◀</span><span class="k k-down">▼</span><span class="k k-right">▶</span>
+          </div>
+          <span class="control-label">Move</span>
+        </div>
+        <div class="control-row">
+          <span class="k k-space" aria-hidden="true">Space</span>
+          <span class="control-label">Jump ×3</span>
+        </div>
+      </aside>
+
+      <div class="stars-counter" data-ui aria-live="polite"><span class="star-glyph">★</span> <span class="stars-value">0/0</span></div>
+
+      <div class="coins-counter" data-ui aria-live="polite"><span class="coin-glyph" aria-hidden="true"></span> <span class="coins-value">0/0</span></div>
+      <button type="button" class="home-btn" data-ui>Back to plaza</button>
+
+      <div class="prompt" role="button" tabindex="0" aria-hidden="true">
+        <span class="prompt-key">E</span><span class="prompt-text"></span>
+      </div>
+
+      <div class="tutorial" aria-live="polite" aria-hidden="true">
+        <p class="tutorial-step"></p>
+        <div class="tutorial-dots"></div>
+        <button type="button" class="tutorial-skip">Skip</button>
+      </div>
+
+      <section class="panel works-panel" aria-label="Works" aria-hidden="true">
+        <div class="works-head">
+          <span class="works-index"></span>
+          <h2 class="works-title"></h2>
+          <p class="works-meta"></p>
+        </div>
+        <p class="works-desc"></p>
+        <ul class="works-tags"></ul>
+        <div class="works-actions">
+          <a class="btn btn-solid works-visit" target="_blank" rel="noopener">Visit ↗</a>
+          <a class="btn btn-ghost works-repo" target="_blank" rel="noopener">Code ↗</a>
+        </div>
+      </section>
+
+      <div class="works-nav" aria-hidden="true">
+        <div class="works-arrows">
+          <button type="button" class="round-btn works-prev" aria-label="Previous project">◀</button>
+          <button type="button" class="round-btn works-next" aria-label="Next project">▶</button>
+          <span class="works-hint">Prev / Next</span>
+        </div>
+        <ol class="works-list"></ol>
+      </div>
+
+      <section class="panel about-panel" aria-label="About" aria-hidden="true">
+        <div class="about-scroll">
+          <p class="about-kicker"></p>
+          <h2 class="about-title"></h2>
+          <div class="about-body"></div>
+          <h3 class="about-sub">Skills</h3>
+          <ul class="about-skills"></ul>
+          <h3 class="about-sub">Experience</h3>
+          <ol class="about-exp"></ol>
+          <div class="about-links"></div>
+        </div>
+      </section>
+
+      <section class="panel support-panel" aria-label="Support" aria-hidden="true">
+        <div class="about-scroll">
+          <p class="about-kicker support-kicker"></p>
+          <h2 class="about-title support-title"></h2>
+          <p class="support-text"></p>
+          <div class="support-methods"></div>
+          <div class="support-detail" hidden>
+            <div class="support-qr"><canvas width="200" height="200" aria-label="QR code"></canvas></div>
+            <div class="support-info">
+              <p class="support-network"></p>
+              <code class="support-address"></code>
+              <button type="button" class="btn btn-solid support-copy"></button>
+              <p class="support-warning"></p>
+            </div>
+          </div>
+          <p class="support-status" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <div class="toasts" aria-live="polite"></div>
+
+      <div class="hud-stats" aria-hidden="true"></div>
+
+      <button type="button" class="sound-toggle" aria-label="Toggle sound" aria-pressed="true">
+        <span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      </button>
+
+      <div class="touch" aria-hidden="true">
+        <div class="joystick"><div class="joystick-knob"></div></div>
+        <button type="button" class="touch-jump">Jump</button>
+      </div>
+    </div>
+
+    <div id="loader" role="status" aria-live="polite">
+      <div class="loader-bot" aria-hidden="true">
+        <div class="loader-head"><div class="loader-band"></div><div class="loader-screen"><i></i><i></i></div></div>
+      </div>
+      <div class="loader-bar"><div class="loader-fill"></div></div>
+      <p class="loader-text">Gathering leaves…</p>
+      <button type="button" class="loader-start" hidden>Press any key to start</button>
+    </div>
+
+    <noscript>This portfolio needs JavaScript and WebGL to run.</noscript>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
