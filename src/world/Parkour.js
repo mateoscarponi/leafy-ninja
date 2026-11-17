@@ -4,6 +4,7 @@ import { Emitter } from '../core/emitter.js';
 import { StaticBuilder, mat4, jitter } from './StaticBuilder.js';
 import { flagTexture, glowTexture } from './textures.js';
 import { OAK, polar } from './GreatOak.js';
+import { addRaft, addDock, addGreatLantern, addPaperLantern, lanternProfile, LANTERN } from './LanternParts.js';
 import { VoxelGrid } from './Voxels.js';
 import { treeSets } from '../theme.js';
 
@@ -125,6 +126,7 @@ const ZONES = [
   },
 ];
 ZONES.push(oakZone());
+ZONES.push(lanternZone());
 
 // Zona 5 — El Gran Roble (el final). Se escala el árbol gigante en espiral:
 // presentar (escalera de hongos de repisa que abrazan el tronco, anchos y
@@ -193,6 +195,60 @@ function oakZone() {
     ],
     winds: [{ type: 'up', x: cx, z: cz, r: OAK.column.radius, from: 78.0, to: OAK.plateau + 0.8, spiral: true }],
     goal: { x: OAK.x, top: OAK.plateau + 0.8, z: OAK.z, r: 2.6, flagAt: [0.95, -0.95], yaw: 0.75, summit: true },
+  };
+}
+
+// Zona 6 — Festival de Faroles (el final). Desde la cima del Gran Roble hacia
+// el sol del atardecer, entre faroles de papel flotantes. Presentar (balsas que
+// se hunden al pisarlas: las dos primeras sobre la copa, caerse no cuesta
+// nada), desarrollar (cuatro balsas más sobre el vacío, subiendo: no hay que
+// quedarse quieto), muelle con farol, ronda de faroles (dos anillos que giran
+// en sentidos opuestos: se entra por un lado y se sale por el otro), puente de
+// luz (un interruptor lo enciende y se borra desde atrás; primero uno corto y
+// generoso, después una carrera de 22 m) y cierre: un hongo saltarín (zona 2)
+// hasta el Gran Farol, donde al plantar la bandera se sueltan los faroles.
+function lanternZone() {
+  const ang = (240 * Math.PI) / 180; // hacia el sol del atardecer
+  const D = [Math.cos(ang), Math.sin(ang)];
+  const N = [-D[1], D[0]];
+  const at = (s, l = 0) => [OAK.x + D[0] * s + N[0] * l, OAK.z + D[1] * s + N[1] * l];
+  const yaw = Math.atan2(D[0], D[1]); // mirar hacia adelante
+  const sink = (s, l, top) => {
+    const [x, z] = at(s, l);
+    return { x, z, top, sx: 2.2, sz: 2.2, move: { kind: 'sink', rate: 0.6, depth: 2.6 } };
+  };
+  const dock = (s, top, size, extra = {}) => {
+    const [x, z] = at(s, 0);
+    return { kind: 'dock', x, z, top, sx: size, sz: size, yaw, ...extra };
+  };
+  const [hx, hz] = at(34);
+  const rides = [];
+  for (let i = 0; i < 4; i++) rides.push({ x: hx, z: hz, top: 99.8, sx: 2.0, sz: 2.0, move: { kind: 'orbit', cx: hx, cz: hz, radius: 6.0, w: 0.5, phase: (i * Math.PI) / 2, tone: 0 } });
+  for (let i = 0; i < 3; i++) rides.push({ x: hx, z: hz, top: 100.4, sx: 1.9, sz: 1.9, move: { kind: 'orbit', cx: hx, cz: hz, radius: 3.2, w: -0.7, phase: (i * 2 * Math.PI) / 3, tone: 1 } });
+  // Farol de checkpoint en una esquina del muelle (en el marco del muelle).
+  const local = (lx, lz) => [lx * Math.cos(yaw) + lz * Math.sin(yaw), -lx * Math.sin(yaw) + lz * Math.cos(yaw)];
+  const [gx, gz] = at(85);
+  return {
+    trim: 'glowFinal',
+    flag: ['#BC5B2C', '#FFE2A8'],
+    route: [
+      sink(7.0, 0, 94.4),
+      sink(10.2, 1.4, 95.5),
+      sink(13.6, -0.6, 96.5),
+      sink(16.9, 1.1, 97.5),
+      sink(20.2, -0.8, 98.5),
+      dock(24.6, 99.2, 4.4, { lantern: local(1.25, 1.55), lanternYaw: yaw }),
+      { kind: 'raft', x: hx, z: hz, top: 101.0, sx: 2.6, sz: 2.6, via: 'ride' },
+      dock(43.6, 100.4, 3.0, { via: 'ride', switch: 0 }),
+      dock(53.6, 100.4, 3.0, { via: 'bridge', switch: 1 }),
+      dock(79.4, 100.4, 3.0, { via: 'bridge', pad: { height: 8.0 } }),
+    ],
+    rides,
+    bridges: [
+      { from: at(45.35), to: at(51.85), top: 100.4, hold: 3.0, chase: 3.5 },
+      { from: at(55.35), to: at(77.65), top: 100.4, hold: 1.2, chase: 6.0 },
+    ],
+    goal: { x: gx, top: 106.8, z: gz, r: 2.6, flagAt: [0.95, 0.95], yaw, farol: { R: 3.4, H: 5.6, face: Math.atan2(-D[1], -D[0]) } },
   };
 }
 
@@ -428,6 +484,7 @@ export class Parkour extends Emitter {
     this.platforms = [];
     this.pads = [];
     this.winds = [];
+    this.bridges = [];
     this.t = 0;
     this.uFlagT = { value: 0 };
     this.collected = this._loadSet(LS_COINS);
@@ -476,6 +533,26 @@ export class Parkour extends Emitter {
       this._fungus(b, plat, seq);
       return;
     }
+    if (kind === 'raft') {
+      const sb = new StaticBuilder();
+      addRaft(sb, { r: sx / 2, tone: LANTERN.pale, seq });
+      for (const g of sb.layers.std) g.applyMatrix4(mat4([x, top, z]));
+      for (const g of sb.layers.glow) g.applyMatrix4(mat4([x, top, z]));
+      b.layers.std.push(...sb.layers.std);
+      b.layers.glow.push(...sb.layers.glow);
+      b.addCollider(new THREE.CylinderGeometry(sx / 2, sx / 2 * 0.95, 0.3, 24), mat4([x, top - 0.15, z]));
+      // Poste que sostiene la balsa del centro de la ronda.
+      b.add(new THREE.CylinderGeometry(0.18, 0.24, 6, 10), { color: LANTERN.woodDark, matrix: mat4([x, top - 4.2, z]), seq });
+      return;
+    }
+    if (kind === 'dock') {
+      addDock(b, { x, top, z, sx, sz, yaw: plat.yaw || 0, seq });
+      b.addCollider(new THREE.BoxGeometry(sx, 0.3, sz), mat4([x, top - 0.15, z], [0, plat.yaw || 0, 0]));
+      if (plat.switch !== undefined) this._switchLamp(b, plat, seq);
+      if (plat.pad) this._mushroom(b, x, top, z, seq);
+      if (plat.lantern) this._lanternPost(b, plat, seq);
+      return;
+    }
     if (kind === 'marker') {
       // La plataforma ya existe en el mundo (rama del Gran Roble): solo el farol.
       if (plat.lantern) this._lanternPost(b, plat, seq);
@@ -506,6 +583,14 @@ export class Parkour extends Emitter {
     }
     if (plat.pad) this._mushroom(b, x, top, z, seq);
     if (plat.lantern) this._lanternPost(b, plat, seq);
+  }
+
+  // Base del interruptor del puente de luz: un aro de bronce en el piso del
+  // muelle. La lámpara de arriba se enciende aparte (ver _switches).
+  _switchLamp(b, plat, seq) {
+    const { x, top, z } = plat;
+    b.add(new THREE.CylinderGeometry(0.62, 0.68, 0.08, 28), { color: LANTERN.metal, matrix: mat4([x, top + 0.04, z]), seq });
+    b.add(new THREE.TorusGeometry(0.56, 0.04, 6, 32), { color: this.p.accent, matrix: mat4([x, top + 0.09, z], [Math.PI / 2, 0, 0]), seq });
   }
 
   // Poste del farol (la cabeza va aparte porque se enciende).
@@ -597,6 +682,10 @@ export class Parkour extends Emitter {
       const tower = new THREE.CylinderGeometry(r - 0.15, r + 0.35, top, 12, 4);
       jitter(tower, 0.12, 21);
       b.add(tower, { color: p.rock, matrix: mat4([x, top / 2, z]), collide: true, flat: true, seq });
+    } else if (goal.farol) {
+      addGreatLantern(b, { x, top, z, R: goal.farol.R, H: goal.farol.H, face: goal.farol.face, seq });
+      // Colisión con la misma silueta de barril del farol.
+      b.addCollider(new THREE.LatheGeometry(lanternProfile(goal.farol.R, goal.farol.H, 12), 20), mat4([x, top - 0.35 - goal.farol.H / 2, z]));
     } else if (!goal.summit) {
       const cone = jitter(new THREE.ConeGeometry(r * 0.85, 2.6, 9, 3).translate(0, 1.3, 0).rotateX(Math.PI), 0.25, x + z, true);
       b.add(cone, { color: p.rock, matrix: mat4([x, top - 0.6, z]), flat: true, seq });
@@ -630,6 +719,7 @@ export class Parkour extends Emitter {
       this._platform(b, plat, trim, seq);
       seq++;
     }
+    for (const plat of zone.rides || []) statics.push({ plat, seq: seq++ });
     for (const plat of zone.bonus || []) this._platform(b, plat, trim, seq);
     const winds = (zone.winds || []).map((cfg) => this._makeWind(cfg, level));
     for (const w of winds) if (w.type === 'gust') this._gustMachine(b, w, seq);
@@ -694,8 +784,8 @@ export class Parkour extends Emitter {
     // las que se deslizan, hay montones de hojas que se desarman y hamacas.
     for (const { plat, seq: s } of statics) {
       const kind = plat.move.kind;
-      if (kind === 'crumble' || kind === 'swing') {
-        const m = kind === 'crumble' ? this._crumbleMover(plat, s, level) : this._swingMover(plat, s, level);
+      if (kind === 'crumble' || kind === 'swing' || kind === 'sink' || kind === 'orbit') {
+        const m = kind === 'crumble' ? this._crumbleMover(plat, s, level) : kind === 'swing' ? this._swingMover(plat, s, level) : this._raftMover(plat, s, level);
         L.movers.push(m);
         this.movers.push(m);
         continue;
@@ -738,10 +828,30 @@ export class Parkour extends Emitter {
       this.movers.push(m);
     }
 
+    // Puentes de luz: baldosas que se encienden con un interruptor.
+    L.bridges = (zone.bridges || []).map((cfg, i) => this._buildBridge(cfg, level, i));
+    this.bridges.push(...L.bridges);
+    for (const plat of zone.route) {
+      if (plat.switch === undefined) continue;
+      const br = L.bridges[plat.switch];
+      const [lx, lz] = [Math.cos(plat.yaw || 0) * 1.05 + Math.sin(plat.yaw || 0) * -1.05, -Math.sin(plat.yaw || 0) * 1.05 + Math.cos(plat.yaw || 0) * -1.05];
+      const sb = new StaticBuilder();
+      sb.add(new THREE.CylinderGeometry(0.05, 0.06, 1.25, 8), { color: LANTERN.woodDark, matrix: mat4([plat.x + lx, plat.top + 0.62, plat.z + lz]) });
+      const post = sb.build({ std: this.world.materials.std, glow: this.world.materials.glow });
+      for (const m of Object.values(post.meshes)) group.add(m);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 10), new THREE.MeshBasicMaterial({ color: LANTERN.woodDark }));
+      head.position.set(plat.x + lx, plat.top + 1.38, plat.z + lz);
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: this.p.lampWarm, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
+      halo.position.copy(head.position);
+      halo.scale.setScalar(1.8);
+      group.add(head, halo);
+      br.lamp = { head, halo };
+    }
+
     // Rectángulos que dicen "esto es parte de la zona N".
     for (const plat of [...zone.route, ...(zone.bonus || [])]) {
       if (plat.move) continue;
-      this.platforms.push({ level, x: plat.x, z: plat.z, hx: plat.sx / 2, hz: plat.sz / 2, top: plat.top, goal: false, lantern: !!plat.lantern });
+      this.platforms.push({ level, x: plat.x, z: plat.z, hx: plat.sx / 2, hz: plat.sz / 2, top: plat.top, goal: false, lantern: !!plat.lantern, switch: plat.switch });
       if (plat.pad) L.pads.push({ x: plat.x, z: plat.z, y: plat.top + 0.8, radius: 1.05, height: plat.pad.height });
     }
     // La meta de una zona es el comienzo de la siguiente.
@@ -859,6 +969,147 @@ export class Parkour extends Emitter {
     };
   }
 
+  // Balsa con farol: 'sink' se hunde mientras la pisás y vuelve a subir al
+  // soltarla; 'orbit' gira en un anillo alrededor de un centro.
+  _raftMover(plat, s, level) {
+    const mv = plat.move;
+    const r = plat.sx / 2;
+    const sb = new StaticBuilder();
+    addRaft(sb, { r, tone: mv.kind === 'orbit' ? (mv.tone ? LANTERN.rose : LANTERN.warm) : LANTERN.paper });
+    const built = sb.build({ std: this.world.materials.std, glow: this.world.materials.glow });
+    const mg = new THREE.Group();
+    for (const m of Object.values(built.meshes)) mg.add(m);
+    built.meshes.std.castShadow = true;
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: LANTERN.paper, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 }));
+    halo.position.y = -0.16 - r * 0.55;
+    halo.scale.setScalar(r * 3.2);
+    mg.add(halo);
+    mg.position.set(plat.x, plat.top, plat.z);
+    mg.visible = false;
+    this.group.add(mg);
+    const hy = 0.2;
+    const m = { kind: mv.kind, level, top: plat.top, base: plat.top, x: plat.x, y: plat.top - hy, z: plat.z, hx: r * 0.9, hy, hz: r * 0.9, dx: 0, dy: 0, dz: 0, active: false, seq: s, group: mg };
+    if (mv.kind === 'sink') Object.assign(m, { offset: 0, rate: mv.rate ?? 0.6, depth: mv.depth ?? 2.5, rise: mv.rise ?? 0.9, bob: Math.random() * 6 });
+    else Object.assign(m, { cx: mv.cx, cz: mv.cz, radius: mv.radius, w: mv.w, phase: mv.phase || 0 });
+    return m;
+  }
+
+  _stepSink(m, dt) {
+    const riding = this.controller && this.controller.riding === m;
+    m.offset = riding ? Math.min(m.depth, m.offset + m.rate * dt) : Math.max(0, m.offset - m.rise * dt);
+    m.bob += dt;
+    // Sin peso flota meciéndose; cargada se hunde (y tiembla un poco al tocar fondo).
+    const sway = riding ? 0 : Math.sin(m.bob * 1.6) * 0.07;
+    const top = m.base - m.offset + sway;
+    m.dx = 0;
+    m.dz = 0;
+    m.dy = top - m.top;
+    m.top = top;
+    m.y = top - m.hy;
+    m.group.position.set(m.x, top, m.z);
+    m.group.rotation.z = riding ? 0 : Math.sin(m.bob * 1.1) * 0.03;
+  }
+
+  // Puente de luz: baldosas de papel que se encienden en orden, se quedan
+  // `hold` s y se borran desde el principio a `chase` m/s (parpadean antes).
+  _buildBridge(cfg, level, idx) {
+    const [ax, az] = cfg.from;
+    const [bx, bz] = cfg.to;
+    const len = Math.hypot(bx - ax, bz - az);
+    const n = Math.max(2, Math.round(len / 0.95));
+    const yaw = Math.atan2(bx - ax, bz - az);
+    if (!this._tileTemplate) {
+      const sb = new StaticBuilder();
+      sb.add(rbox(0.86, 0.1, 0.86, 0.03), { color: LANTERN.pale, intensity: 1.3, layer: 'glow', matrix: mat4([0, -0.05, 0]) });
+      for (const [px, pz, w, d] of [[0, -0.45, 0.94, 0.06], [0, 0.45, 0.94, 0.06], [-0.45, 0, 0.06, 0.94], [0.45, 0, 0.06, 0.94]]) {
+        sb.add(new THREE.BoxGeometry(w, 0.12, d), { color: LANTERN.woodDark, matrix: mat4([px, -0.05, pz]) });
+      }
+      sb.add(new THREE.BoxGeometry(0.06, 0.13, 0.9), { color: LANTERN.wood, matrix: mat4([0, -0.05, 0]) });
+      const built = sb.build({ std: this.world.materials.std, glow: this.world.materials.glow });
+      this._tileTemplate = new THREE.Group();
+      for (const mesh of Object.values(built.meshes)) this._tileTemplate.add(mesh);
+    }
+    const br = { level, idx, state: 'off', t: 0, hold: cfg.hold, chase: cfg.chase, spacing: len / n, tiles: [], lamp: null };
+    for (let i = 0; i < n; i++) {
+      const f = (i + 0.5) / n;
+      const x = ax + (bx - ax) * f;
+      const z = az + (bz - az) * f;
+      const g = this._tileTemplate.clone();
+      g.position.set(x, cfg.top, z);
+      g.rotation.y = yaw;
+      g.visible = false;
+      this.group.add(g);
+      const m = { kind: 'tile', level, top: cfg.top, x, y: cfg.top - 0.15, z, hx: 0.5, hy: 0.15, hz: 0.5, dx: 0, dy: 0, dz: 0, active: false, seq: 0, group: g, bridge: br, i, on: false, grow: 0 };
+      br.tiles.push(m);
+      this.movers.push(m);
+    }
+    return br;
+  }
+
+  _triggerBridge(br) {
+    if (br.state !== 'off') return;
+    br.state = 'build';
+    br.t = 0;
+    this.emit('bridgeOn', br);
+  }
+
+  _stepBridges(dt) {
+    for (const br of this.bridges) {
+      if (br.lamp) {
+        const on = br.state !== 'off';
+        br.lamp.head.material.color.set(on ? this.p.lampWarm : LANTERN.woodDark);
+        br.lamp.halo.material.opacity += ((on ? 0.85 : 0) - br.lamp.halo.material.opacity) * Math.min(1, dt * 8);
+      }
+      if (br.state === 'off') continue;
+      br.t += dt;
+      const n = br.tiles.length;
+      if (br.state === 'build') {
+        br.tiles.forEach((m, i) => {
+          if (!m.on && br.t >= i * 0.045) {
+            m.on = true;
+            m.active = true;
+            m.grow = 0;
+            m.group.visible = true;
+          }
+        });
+        if (br.t >= n * 0.045 + 0.2) {
+          br.state = 'hold';
+          br.t = 0;
+        }
+      } else if (br.state === 'hold') {
+        if (br.t >= br.hold) {
+          br.state = 'fade';
+          br.t = 0;
+          this.emit('bridgeFade', br);
+        }
+      } else if (br.state === 'fade') {
+        let left = 0;
+        br.tiles.forEach((m, i) => {
+          if (!m.on) return;
+          const vanish = ((i + 1) * br.spacing) / br.chase;
+          if (br.t >= vanish) {
+            m.on = false;
+            m.active = false;
+            m.group.visible = false;
+          } else {
+            left++;
+            // Aviso: parpadea el último medio segundo.
+            if (br.t > vanish - 0.5) m.group.visible = Math.floor(br.t * 16) % 2 === 0;
+          }
+        });
+        if (!left) {
+          br.state = 'off';
+          br.t = 0;
+        }
+      }
+      for (const m of br.tiles) {
+        if (!m.on || m.grow >= 1) continue;
+        m.grow = Math.min(1, m.grow + dt / 0.22);
+        m.group.scale.setScalar(Math.max(0.001, easeBack(m.grow)));
+      }
+    }
+  }
+
   _buildCoins() {
     const list = [];
     const add = (level, x, y, z) => list.push({ id: `z${level}-${list.length}`, level, x, y, z, phase: list.length * 1.3, state: 'locked', t: 0 });
@@ -874,6 +1125,11 @@ export class Parkour extends Emitter {
           const dx = (b.x - a.x) * 0.3;
           const dz = (b.z - a.z) * 0.3;
           for (const up of [3.2, 5.2, 7.2]) add(level, a.x + dx * (up / 7), a.top + up, a.z + dz * (up / 7));
+        } else if (b.via === 'bridge') {
+          // Monedas a lo largo del puente de luz (se juntan corriendo).
+          const len = Math.hypot(b.x - a.x, b.z - a.z);
+          const n = Math.max(2, Math.round(len / 3));
+          for (let j = 1; j < n; j++) add(level, a.x + ((b.x - a.x) * j) / n, a.top + 1.0, a.z + ((b.z - a.z) * j) / n);
         } else if (!b.via) {
           add(level, (a.x + b.x) / 2, (a.top + b.top) / 2 + 2.1, (a.z + b.z) / 2);
         }
@@ -1080,6 +1336,26 @@ export class Parkour extends Emitter {
         this._stepCrumble(m, dt);
         continue;
       }
+      if (m.kind === 'sink') {
+        this._stepSink(m, dt);
+        continue;
+      }
+      if (m.kind === 'orbit') {
+        const a = this.t * m.w + m.phase;
+        const nx = m.cx + Math.cos(a) * m.radius;
+        const nz = m.cz + Math.sin(a) * m.radius;
+        const top = m.base + Math.sin(this.t * 1.7 + m.phase * 3) * 0.06;
+        m.dx = nx - m.x;
+        m.dy = top - m.top;
+        m.dz = nz - m.z;
+        m.x = nx;
+        m.z = nz;
+        m.top = top;
+        m.y = top - m.hy;
+        m.group.position.set(nx, top, nz);
+        continue;
+      }
+      if (m.kind === 'tile') continue; // las mueve el puente
       const s = Math.sin(this.t * m.speed + m.phase);
       const nx = m.cx + m.ax * s;
       const nz = m.cz + m.az * s;
@@ -1090,6 +1366,7 @@ export class Parkour extends Emitter {
       m.group.position.set(nx, m.top, nz);
     }
     this._stepWinds();
+    this._stepBridges(dt);
   }
 
   // Péndulo: el asiento sigue un arco y queda horizontal; las sogas giran.
@@ -1207,6 +1484,10 @@ export class Parkour extends Emitter {
       this.courseLevel = surf ? surf.level : 0;
       this.onGoalPad = !!(surf && surf.goal);
       this.onMover = !!(surf && surf.top !== undefined && surf.group);
+      if (surf && surf.switch !== undefined) {
+        const br = this.levels[surf.level - 1].bridges?.[surf.switch];
+        if (br) this._triggerBridge(br);
+      }
       if (surf && surf.lantern) {
         const L = this.levels[surf.level - 1];
         if (L.lantern && !L.lantern.lit) {
