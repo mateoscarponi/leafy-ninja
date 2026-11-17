@@ -22,6 +22,7 @@ import { blobTexture } from './world/textures.js';
 import { Particles } from './fx/Particles.js';
 import { Leaves } from './fx/Leaves.js';
 import { WindFX } from './fx/WindFX.js';
+import { LanternsFX } from './fx/Lanterns.js';
 import { Wisps } from './fx/Wisps.js';
 import { VoxelText } from './fx/VoxelText.js';
 import { createCharacter } from './player/characters.js';
@@ -125,6 +126,7 @@ async function boot() {
   });
   leaves.onRustle = (s) => audio.leaves(s);
   const windFx = new WindFX(scene, { parkour, leaves, palette, quality: engine.quality.name });
+  const lanternsFx = new LanternsFX(scene, { parkour, level: parkour.total });
   const wisps = new Wisps(scene, world.wisps, fog);
   const banner = new VoxelText(scene);
 
@@ -366,7 +368,8 @@ async function boot() {
           ui.toast(copy.zone.unlocked, copy.zone.unlockedText, 'info');
         }, 1700);
       } else {
-        // Final: la copa del Gran Roble explota en hojas y chispas doradas.
+        // Final: se sueltan los faroles al cielo, con hojas y chispas doradas.
+        lanternsFx.release();
         const top = at.clone();
         for (let k = 0; k < 3; k++) {
           setTimeout(() => {
@@ -403,6 +406,12 @@ async function boot() {
     leaves.burst(pileAt, { radius: 1.1, count: 26, height: 1.6, duration: 1.4 });
     leaves.impact(pileAt, 0.8);
   });
+  // Puentes de luz (zona 6): se encienden con un carillón y avisan al borrarse.
+  parkour.on('bridgeOn', () => {
+    audio.lantern();
+    audio.whoosh();
+  });
+  parkour.on('bridgeFade', () => audio.windChime());
   parkour.on('lantern', (L) => {
     audio.lantern();
     hero.express('happy', 1.4);
@@ -738,6 +747,7 @@ async function boot() {
     leafCtx.height = height;
     leaves.update(dt, t, leafCtx);
     windFx.update(dt, t);
+    lanternsFx.update(dt, t);
 
     // Cámara.
     if (state.mode === 'intro') {
@@ -779,7 +789,7 @@ async function boot() {
 
   // Utilidades de depuración (solo en desarrollo; no entran en la build).
   if (import.meta.env.DEV) {
-    window.__mateo = { engine, world, controller, rig, hero, stars, quests, audio, input, router, ui, parkour, leaves, collision, banner, state, respawn };
+    window.__mateo = { engine, world, controller, rig, hero, stars, quests, audio, input, router, ui, parkour, leaves, collision, banner, state, respawn, lanternsFx };
     let clock = performance.now();
     // Avanza N frames de 1/60 s simulando teclas: __sim(60, { hold: ['ArrowUp'] })
     window.__sim = (frames, { hold = [], press = [], release = [] } = {}) => {

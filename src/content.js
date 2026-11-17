@@ -162,6 +162,6 @@ export const copy = {
     lantern: 'Lantern lit',
     lanternText: 'Checkpoint saved',
     all: 'Every zone conquered',
-    allText: 'You climbed the Great Oak!',
+    allText: 'The lanterns are flying for you!',
   },
 };
