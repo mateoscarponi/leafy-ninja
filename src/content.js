@@ -128,6 +128,7 @@ export const copy = {
     works: 'View works',
     about: 'About me',
     coffee: 'Buy me a coffee',
+    travel: 'Travel',
   },
   tutorial: [
     'Move with WASD or the arrow keys',
@@ -163,5 +164,25 @@ export const copy = {
     lanternText: 'Checkpoint saved',
     all: 'Every zone conquered',
     allText: 'The lanterns are flying for you!',
+  },
+  // Árbol de las nubes: tablero de viajes a las zonas ya alcanzadas.
+  travel: {
+    kicker: 'The Cloud Tree',
+    title: 'Where to?',
+    text: 'Pick a zone you have reached and a cloud will fly you to its checkpoint.',
+    board: 'TRAVEL', // título del cartel del tronco
+    zones: ['The Tower', 'Mushroom Leap', 'Drifting Planks', 'Autumn Wind', 'The Great Oak', 'Lantern Festival'],
+    done: 'Conquered',
+    current: 'In progress',
+    lantern: 'Lantern lit',
+    locked: 'Locked',
+    lockedHint: 'Conquer zone {n} first',
+    go: 'Go',
+    resume: 'Continue',
+    close: 'Close',
+    hint: 'Esc to close · arrows to choose',
+    hintTouch: 'Tap a zone, then Go',
+    arrived: 'Off you go!',
+    zoneLabel: 'Zone',
   },
 };
