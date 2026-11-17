@@ -21,6 +21,7 @@ import { WorksScreen } from './world/WorksScreen.js';
 import { blobTexture } from './world/textures.js';
 import { Particles } from './fx/Particles.js';
 import { Leaves } from './fx/Leaves.js';
+import { WindFX } from './fx/WindFX.js';
 import { Wisps } from './fx/Wisps.js';
 import { VoxelText } from './fx/VoxelText.js';
 import { createCharacter } from './player/characters.js';
@@ -123,6 +124,7 @@ async function boot() {
     fog,
   });
   leaves.onRustle = (s) => audio.leaves(s);
+  const windFx = new WindFX(scene, { parkour, leaves, palette, quality: engine.quality.name });
   const wisps = new Wisps(scene, world.wisps, fog);
   const banner = new VoxelText(scene);
 
@@ -156,6 +158,7 @@ async function boot() {
   const state = {
     mode: 'intro',
     started: false,
+    paused: false,
     workIndex: 0,
     idle: 0,
     tutorial: storage.get(TUT_KEY) === 'done' ? -1 : 0,
@@ -176,6 +179,20 @@ async function boot() {
   ui.setStars(stars.count, stars.total);
   ui.setCoins(parkour.coinCount, parkour.coinsTotal);
   ui.setSound(audio.enabled);
+  // Temas de música: orden aleatorio en cada visita; el nombre va bajo el vinilo.
+  audio.onTrack = (t) => ui.setTrack(t);
+  audio.loadTracks();
+
+  // ── Pausa (Esc) ───────────────────────────────────────────────────────────
+  function setPaused(on) {
+    if (state.paused === on) return;
+    state.paused = on;
+    input.reset();
+    ui.showPause(on, audio.volume);
+    audio.click();
+  }
+  ui.on('resume', () => setPaused(false));
+  ui.on('volume', (v) => audio.setMusicVolume(v));
   ui.setMode('explore');
   document.body.dataset.mode = 'intro';
 
@@ -354,6 +371,25 @@ async function boot() {
     });
   });
 
+  // ── Viento y faroles (zona 4) ─────────────────────────────────────────────
+  // Cada máquina se oye solo de cerca: así suena la que importa y no las tres.
+  const nearWind = (w) => {
+    const f = controller.feet;
+    return (f.x - w.x) ** 2 + (f.z - w.z) ** 2 < 8 * 8 && Math.abs(f.y - w.y0) < 10;
+  };
+  parkour.on('gustWarn', (w) => {
+    if (nearWind(w)) audio.windChime();
+  });
+  parkour.on('gust', (w) => {
+    if (nearWind(w)) audio.gust();
+  });
+  parkour.on('lantern', (L) => {
+    audio.lantern();
+    hero.express('happy', 1.4);
+    sparks.emit({ position: L.lantern.head.position, count: 30, color: palette.lampWarm, intensity: 2.4, speed: 3.2, spread: 1, up: 1.5, life: 0.8, size: 0.14, drag: 2.4 });
+    ui.toast(copy.zone.lantern, copy.zone.lanternText, 'info');
+  });
+
   ui.on('home', () => {
     audio.click();
     placeHero(world.spots.spawn, Math.PI);
@@ -520,12 +556,17 @@ async function boot() {
   // ── Teclado ───────────────────────────────────────────────────────────────
   input.on('press', (code) => {
     if (!state.started) return;
+    if (state.paused) {
+      if (code === 'Escape') setPaused(false);
+      return;
+    }
     state.idle = 0;
     controller.lookAtYaw = null;
     if (state.mode === 'explore') {
       if (code === 'Space') controller.requestJump();
       else if (code === 'KeyE' || code === 'Enter') interact();
       else if (code === 'KeyH') hero.startWave(2.2);
+      else if (code === 'Escape') setPaused(true);
     } else if (state.mode === 'works') {
       if (code === 'ArrowLeft' || code === 'KeyA') ui.emit('workStep', -1);
       else if (code === 'ArrowRight' || code === 'KeyD') ui.emit('workStep', 1);
@@ -549,6 +590,8 @@ async function boot() {
   const spotCoffee = world.spots.coffee.position;
 
   engine.onUpdate((dt, t) => {
+    // En pausa el mundo queda quieto (se sigue dibujando el último cuadro).
+    if (state.paused) return;
     // Las plataformas móviles van antes de la física.
     parkour.stepMovers(dt);
 
@@ -674,6 +717,7 @@ async function boot() {
     leafCtx.grounded = controller.grounded;
     leafCtx.height = height;
     leaves.update(dt, t, leafCtx);
+    windFx.update(dt, t);
 
     // Cámara.
     if (state.mode === 'intro') {

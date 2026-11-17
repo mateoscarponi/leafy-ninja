@@ -159,6 +159,8 @@ export const copy = {
     saved: 'Checkpoint saved',
     unlocked: 'New zone unlocked',
     unlockedText: 'Keep climbing!',
+    lantern: 'Lantern lit',
+    lanternText: 'Checkpoint saved',
     all: 'Every zone conquered',
     allText: 'More zones coming soon',
   },

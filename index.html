@@ -112,9 +112,23 @@
 
       <div class="hud-stats" aria-hidden="true"></div>
 
-      <button type="button" class="sound-toggle" aria-label="Toggle sound" aria-pressed="true">
-        <span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-      </button>
+      <div class="music-dock">
+        <button type="button" class="sound-toggle" aria-label="Toggle sound" aria-pressed="true">
+          <span class="vinyl" aria-hidden="true"><span class="vinyl-disc"><span class="vinyl-label"></span></span><span class="vinyl-sheen"></span></span>
+        </button>
+        <p class="now-playing" aria-live="polite"></p>
+      </div>
+
+      <div class="pause" hidden>
+        <div class="pause-card" role="dialog" aria-modal="true" aria-label="Paused">
+          <button type="button" class="pause-resume"><span class="pause-play" aria-hidden="true"></span>Resume</button>
+          <label class="pause-vol">
+            <span class="vinyl vinyl-sm" aria-hidden="true"><span class="vinyl-disc"><span class="vinyl-label"></span></span><span class="vinyl-sheen"></span></span>
+            <input type="range" class="pause-slider" min="0" max="100" step="1" value="70" aria-label="Music volume" />
+            <span class="pause-value">70</span>
+          </label>
+        </div>
+      </div>
 
       <div class="touch" aria-hidden="true">
         <div class="joystick"><div class="joystick-knob"></div></div>
