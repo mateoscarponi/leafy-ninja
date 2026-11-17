@@ -85,6 +85,22 @@ export class UI extends Emitter {
       this.emit('sound');
       e.currentTarget.blur();
     });
+    this.nowPlaying = $('.now-playing');
+
+    // Pausa (Esc): seguir jugando y volumen de la música.
+    this.pauseEl = $('.pause');
+    this.pauseResume = $('.pause-resume');
+    this.pauseSlider = $('.pause-slider');
+    this.pauseValue = $('.pause-value');
+    this.pauseResume.addEventListener('click', () => this.emit('resume'));
+    this.pauseEl.addEventListener('pointerdown', (e) => {
+      if (e.target === this.pauseEl) this.emit('resume');
+    });
+    this.pauseSlider.addEventListener('input', () => {
+      const v = Number(this.pauseSlider.value);
+      this._syncSlider(v);
+      this.emit('volume', v);
+    });
 
     // Tutorial.
     this.tutorial = $('.tutorial');
@@ -329,6 +345,33 @@ export class UI extends Emitter {
   setSound(on) {
     this.soundBtn.classList.toggle('off', !on);
     this.soundBtn.setAttribute('aria-pressed', String(on));
+  }
+
+  // "Tema - Autor" debajo del vinilo (vacío si suena la música generativa).
+  setTrack(track) {
+    const text = track ? `${track.title} - ${track.artist}` : '';
+    if (this.nowPlaying.textContent === text) return;
+    clearTimeout(this._trackTimer);
+    this.nowPlaying.classList.add('swap');
+    this._trackTimer = setTimeout(() => {
+      this.nowPlaying.textContent = text;
+      this.nowPlaying.title = text;
+      this.nowPlaying.classList.remove('swap');
+    }, 350);
+  }
+
+  showPause(on, volume) {
+    this.pauseEl.hidden = !on;
+    document.body.classList.toggle('paused', on);
+    if (!on) return;
+    this.pauseSlider.value = String(volume);
+    this._syncSlider(volume);
+    this.pauseResume.focus({ preventScroll: true });
+  }
+
+  _syncSlider(v) {
+    this.pauseSlider.style.setProperty('--fill', `${v}%`);
+    this.pauseValue.textContent = String(v);
   }
 
   setTutorial(step, total, text) {

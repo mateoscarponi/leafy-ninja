@@ -6,6 +6,7 @@ import { flagTexture, glowTexture } from './textures.js';
 
 const LS_ZONES = 'mateo.parkour';
 const LS_COINS = 'mateo.coins';
+const LS_LANTERNS = 'mateo.lanterns';
 const TAU = Math.PI * 2;
 const easeOut = (x) => 1 - Math.pow(1 - x, 3);
 const easeBack = (x) => {
@@ -17,8 +18,17 @@ const easeBack = (x) => {
 //  ZONAS DE PARKOUR — para sumar una, agregá otra entrada a esta lista.
 //  Cada punto de `route` es una plataforma: x, top (altura de la cara de arriba),
 //  z, sx y sz (tamaño). Extras: kind 'beam' (viga angosta), walls (vallas para
-//  saltar), pad (hongo saltarín) y move (plataforma móvil: { ax, az, speed }).
-//  `goal` es donde se clava la bandera y queda guardado el checkpoint.
+//  saltar), pad (hongo saltarín), move (plataforma móvil: { ax, az, speed }),
+//  lantern ([dx, dz]: farol que guarda un checkpoint a mitad de zona) y
+//  via: 'wind' (a esta plataforma se llega con el viento: sin moneda en el medio).
+//  `winds`: corrientes de aire de la zona.
+//    up     columna que eleva desde `from` y te deja flotando en `to` (pies).
+//    gust   ráfagas que empujan hacia `dir`; soplan `on` s de cada `period` y
+//           avisan `warn` s antes. len va a lo largo del viento, wide de costado.
+//    stream corriente que lleva de `a` a `b` (radio r) a `speed` m/s.
+//  `bonus`: rocas opcionales con monedas, fuera del camino principal.
+//  `goal` es donde se clava la bandera y queda guardado el checkpoint
+//  (spire: largo de la aguja de roca que cuelga debajo).
 // ─────────────────────────────────────────────────────────────────────────────
 const ZONES = [
   {
@@ -69,7 +79,45 @@ const ZONES = [
       { x: 26.0, top: 30.2, z: -30.4, sx: 3.0, sz: 3.0, pad: { height: 8 } },
       { x: 18.2, top: 36.0, z: -30.4, sx: 3.0, sz: 2.6 },
     ],
-    goal: { x: 10.4, top: 38.6, z: -32.0, r: 2.6, flagAt: [1.1, -1.0], yaw: 2.2 },
+    goal: { x: 10.4, top: 38.6, z: -32.0, r: 2.6, flagAt: [1.1, -1.0], yaw: 2.55 },
+  },
+  {
+    // Zona 4 — Viento de otoño. Presentar (columna sobre una plataforma ancha:
+    // si te salís, caés en la misma), desarrollar (columnas sobre el vacío),
+    // girar (ráfagas en contra en una viga, después una corriente a favor que
+    // cruza un hueco imposible) y cerrar (espiral de viento hasta la bandera).
+    trim: 'glowWind',
+    flag: ['#94933F', '#FBF7EC'],
+    route: [
+      { x: 14.6, top: 39.6, z: -38.2, sx: 3.4, sz: 3.4 },
+      { x: 14.6, top: 40.0, z: -45.4, sx: 4.4, sz: 4.4 },
+      { x: 14.6, top: 44.8, z: -49.4, sx: 3.6, sz: 3.6, via: 'wind' },
+      { x: 2.0, top: 49.8, z: -57.6, sx: 4.0, sz: 4.0, via: 'wind', lantern: [1.35, 1.35] },
+      // Viga larga con tres máquinas separadas que soplan en cascada, con calma
+      // entre una y otra. Llega hasta la plataforma: el desafío es el viento.
+      { x: -12.0, top: 49.8, z: -57.6, sx: 24.2, sz: 1.3, kind: 'beam' },
+      { x: -25.8, top: 49.8, z: -57.6, sx: 3.4, sz: 3.4 },
+      { x: -25.8, top: 52.6, z: -84.4, sx: 3.6, sz: 3.6, via: 'wind' },
+    ],
+    // Flotando en una columna el personaje arranca quieto: desde el centro el
+    // salto alcanza ~4 m, así que lo que sigue queda a ≤ 3 m (75 %).
+    winds: [
+      { type: 'up', x: 14.6, z: -46.2, r: 1.35, from: 40.0, to: 45.4 },
+      { type: 'up', x: 10.0, z: -52.6, r: 1.55, from: 41.5, to: 48.4 },
+      { type: 'up', x: 6.0, z: -54.85, r: 1.55, from: 44.5, to: 51.0 },
+      // Las ráfagas cubren hasta la altura del triple salto: saltar por encima
+      // de una máquina que sopla no sirve, hay que leer el ritmo. La cascada
+      // viene de frente (la más lejana sopla primero): si fuera para el mismo
+      // lado que el jugador, caminar sin mirar coincidiría con las calmas.
+      { type: 'gust', x: -5.0, z: -57.6, len: 6, wide: 3.6, from: 49.2, to: 57.5, dir: [0, -1], speed: 4.0, period: 3.6, on: 1.5, warn: 0.8, phase: -2.4 },
+      { type: 'gust', x: -12.0, z: -57.6, len: 6, wide: 3.6, from: 49.2, to: 57.5, dir: [0, -1], speed: 4.0, period: 3.6, on: 1.5, warn: 0.8, phase: -1.2 },
+      { type: 'gust', x: -19.0, z: -57.6, len: 6, wide: 3.6, from: 49.2, to: 57.5, dir: [0, -1], speed: 4.0, period: 3.6, on: 1.5, warn: 0.8, phase: 0 },
+      { type: 'stream', a: [-25.8, 51.8, -58.3], b: [-25.8, 53.8, -82.4], r: 1.7, speed: 8.5 },
+      { type: 'up', x: -24.4, z: -87.4, r: 1.6, from: 51.8, to: 65.0, spiral: true },
+    ],
+    bonus: [{ x: 12.6, top: 51.4, z: -57.2, sx: 1.6, sz: 1.6, coins: 3 }],
+    // Flotando 1 m arriba y a 0,3 m del borde: se llega dejándose caer.
+    goal: { x: -20.75, top: 64.0, z: -89.68, r: 2.4, flagAt: [0.9, 1.0], yaw: 3.14, spire: 9, via: 'wind' },
   },
 ];
 
@@ -203,9 +251,11 @@ export class Parkour extends Emitter {
     this.movers = [];
     this.platforms = [];
     this.pads = [];
+    this.winds = [];
     this.t = 0;
     this.uFlagT = { value: 0 };
     this.collected = this._loadSet(LS_COINS);
+    this.lit = this._loadSet(LS_LANTERNS); // zonas con el farol encendido
     this.levels = ZONES.map((z, i) => this._buildLevel(z, i));
     this.coinsLeftHud = 0;
     this._buildCoins();
@@ -270,6 +320,56 @@ export class Parkour extends Emitter {
       b.add(rbox(w.sx + 0.04, 0.07, w.sz + 0.04, 0.03), { color: trim, intensity: 1.5, layer: 'glow', matrix: mat4([w.x, top + w.h, w.z]), seq });
     }
     if (plat.pad) this._mushroom(b, x, top, z, seq);
+    if (plat.lantern) {
+      // Poste del farol (la cabeza va aparte porque se enciende).
+      const [lx, lz] = plat.lantern;
+      b.add(new THREE.CylinderGeometry(0.3, 0.36, 0.14, 12), { color: p.pathDark, matrix: mat4([x + lx, top + 0.07, z + lz]), seq });
+      b.add(new THREE.CylinderGeometry(0.06, 0.075, 1.9, 8), { color: p.woodDark, matrix: mat4([x + lx, top + 0.95, z + lz]), collide: true, seq });
+      b.add(new THREE.BoxGeometry(0.42, 0.06, 0.06), { color: p.woodDark, matrix: mat4([x + lx - 0.18, top + 1.86, z + lz]), seq });
+    }
+  }
+
+  // Máquina de viento: tambor de madera con aro de bronce sobre una roca
+  // flotante. El ventilador y el aro que brilla son aparte (los anima WindFX):
+  // el ventilador acelera antes de soplar y ese es el aviso.
+  _gustMachine(b, w, seq) {
+    const p = this.p;
+    const back = w.len / 2 + 0.9;
+    const rot = Math.atan2(w.dx, w.dz);
+    const R = [0, rot, 0];
+    const mx = w.x - w.dx * back;
+    const mz = w.z - w.dz * back;
+    const my = w.y0 + 1.6; // eje del tambor
+    const at = (fwd, up = 0) => [mx + w.dx * fwd, my + up, mz + w.dz * fwd];
+    const along = (geo) => geo.rotateX(Math.PI / 2); // eje Y → eje del viento
+
+    // Roca flotante y pedestal.
+    const rock = jitter(new THREE.ConeGeometry(1.0, 1.9, 7, 3).translate(0, 0.95, 0).rotateX(Math.PI), 0.16, mx * 3 + mz, true);
+    b.add(rock, { color: p.rockDark, matrix: mat4([mx, my - 1.05, mz], R), flat: true, seq });
+    b.add(rbox(1.5, 0.42, 1.6, 0.14), { color: p.rock, matrix: mat4([mx, my - 0.86, mz], R), seq });
+    for (const s of [-1, 1]) {
+      b.add(rbox(0.14, 0.5, 0.5, 0.05), { color: p.woodDark, matrix: mat4([mx + Math.cos(rot) * s * 0.45, my - 0.5, mz - Math.sin(rot) * s * 0.45], R), seq });
+    }
+    // Tambor de madera con duelas, zunchos oscuros y tapa trasera cónica.
+    b.add(along(new THREE.CylinderGeometry(0.66, 0.66, 1.15, 22)), { color: p.wood, matrix: mat4(at(0), R), seq });
+    for (let k = 0; k < 11; k++) {
+      const a = (k / 11) * Math.PI * 2;
+      const stave = along(new THREE.BoxGeometry(0.035, 1.16, 0.02)).translate(Math.cos(a) * 0.665, Math.sin(a) * 0.665, 0);
+      b.add(stave, { color: p.woodDark, matrix: mat4(at(0), R), seq });
+    }
+    for (const f of [-0.5, 0.5]) b.add(new THREE.TorusGeometry(0.68, 0.055, 6, 26), { color: p.walnut, matrix: mat4(at(f), R), seq });
+    b.add(along(new THREE.CylinderGeometry(0.66, 0.3, 0.5, 22)).translate(0, 0, -0.82), { color: p.woodDark, matrix: mat4(at(0), R), seq });
+    b.add(along(new THREE.CylinderGeometry(0.12, 0.12, 0.2, 10)).translate(0, 0, -1.12), { color: p.metal, matrix: mat4(at(0), R), seq });
+    // Boca: interior oscuro y aro de bronce.
+    b.add(new THREE.CircleGeometry(0.6, 24).translate(0, 0, 0.36), { color: p.rockDark, matrix: mat4(at(0), R), seq });
+    b.add(new THREE.TorusGeometry(0.64, 0.07, 8, 28).translate(0, 0, 0.6), { color: p.accent, matrix: mat4(at(0), R), seq });
+    // Techito de tejas para que se lea como algo hecho a mano.
+    for (const s of [-1, 1]) {
+      b.add(rbox(0.62, 0.06, 1.35, 0.03), { color: p.roof, matrix: mat4(at(-0.05, 0.86), [0, rot, s * 0.55]).multiply(new THREE.Matrix4().makeTranslation(s * 0.27, 0, 0)), seq });
+    }
+
+    w.machine = { x: mx, y: my, z: mz, rot };
+    w.emitters = [{ x: mx + w.dx * 0.75, y: my, z: mz + w.dz * 0.75, rot }];
   }
 
   _mushroom(b, x, top, z, seq) {
@@ -295,6 +395,11 @@ export class Parkour extends Emitter {
     } else {
       const cone = jitter(new THREE.ConeGeometry(r * 0.85, 2.6, 9, 3).translate(0, 1.3, 0).rotateX(Math.PI), 0.25, x + z, true);
       b.add(cone, { color: p.rock, matrix: mat4([x, top - 0.6, z]), flat: true, seq });
+      if (goal.spire) {
+        // Aguja larga de roca: la meta se ve desde lejos.
+        const spire = jitter(new THREE.CylinderGeometry(r * 0.62, 0.25, goal.spire, 8, 5).translate(0, -goal.spire / 2, 0), 0.22, x * 3 + z, true);
+        b.add(spire, { color: p.rockDark, matrix: mat4([x, top - 1.2, z]), flat: true, seq });
+      }
     }
     b.add(new THREE.CylinderGeometry(r, r, 0.6, 28), { color: p.path, matrix: mat4([x, top - 0.3, z]), collide: true, seq });
     b.add(new THREE.TorusGeometry(r, 0.06, 6, 48), { color: trim, intensity: 2, layer: 'glow', matrix: mat4([x, top + 0.03, z], [Math.PI / 2, 0, 0]), seq });
@@ -320,6 +425,9 @@ export class Parkour extends Emitter {
       this._platform(b, plat, trim, seq);
       seq++;
     }
+    for (const plat of zone.bonus || []) this._platform(b, plat, trim, seq);
+    const winds = (zone.winds || []).map((cfg) => this._makeWind(cfg, level));
+    for (const w of winds) if (w.type === 'gust') this._gustMachine(b, w, seq);
     this._goal(b, zone.goal, trim, seq);
     const count = seq + 1;
 
@@ -351,7 +459,31 @@ export class Parkour extends Emitter {
       revealT: 0,
       movers: [],
       pads: [],
+      winds,
+      lantern: null,
     };
+    this.winds.push(...winds);
+
+    // Farol de mitad de zona: apagado hasta que lo pisás.
+    const lp = zone.route.find((r) => r.lantern);
+    if (lp) {
+      const [lx, lz] = lp.lantern;
+      const head = new THREE.Mesh(rbox(0.26, 0.32, 0.26, 0.06), new THREE.MeshBasicMaterial({ color: p.walnut }));
+      head.position.set(lp.x + lx - 0.36, lp.top + 1.68, lp.z + lz);
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: p.lampWarm, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
+      halo.position.copy(head.position);
+      halo.scale.setScalar(2.2);
+      group.add(head, halo);
+      L.lantern = {
+        position: new THREE.Vector3(lp.x, lp.top + 0.1, lp.z),
+        head,
+        halo,
+        yaw: lp.lanternYaw ?? -Math.PI / 2,
+        lit: this.lit.has(level),
+        glowT: 0,
+      };
+      if (L.lantern.lit) this._lightLantern(L, true);
+    }
 
     // Plataformas móviles: cajas analíticas, cada una con su malla.
     for (const { plat, seq: s } of statics) {
@@ -394,9 +526,9 @@ export class Parkour extends Emitter {
     }
 
     // Rectángulos que dicen "esto es parte de la zona N".
-    for (const plat of zone.route) {
+    for (const plat of [...zone.route, ...(zone.bonus || [])]) {
       if (plat.move) continue;
-      this.platforms.push({ level, x: plat.x, z: plat.z, hx: plat.sx / 2, hz: plat.sz / 2, top: plat.top, goal: false });
+      this.platforms.push({ level, x: plat.x, z: plat.z, hx: plat.sx / 2, hz: plat.sz / 2, top: plat.top, goal: false, lantern: !!plat.lantern });
       if (plat.pad) L.pads.push({ x: plat.x, z: plat.z, y: plat.top + 0.8, radius: 1.05, height: plat.pad.height });
     }
     // La meta de una zona es el comienzo de la siguiente.
@@ -423,13 +555,34 @@ export class Parkour extends Emitter {
           const dx = (b.x - a.x) * 0.3;
           const dz = (b.z - a.z) * 0.3;
           for (const up of [3.2, 5.2, 7.2]) add(level, a.x + dx * (up / 7), a.top + up, a.z + dz * (up / 7));
-        } else {
+        } else if (!b.via) {
           add(level, (a.x + b.x) / 2, (a.top + b.top) / 2 + 2.1, (a.z + b.z) / 2);
         }
         if (b.kind === 'beam') {
           for (const f of [-0.3, 0, 0.3]) add(level, b.x + b.sx * f, b.top + 0.9, b.z);
         } else if (k + 1 < pts.length - 1 && !b.pad && !b.move && !b.walls) {
           add(level, b.x, b.top + 0.95, b.z);
+        }
+      }
+      // Monedas dentro de las corrientes: marcan por dónde te lleva el viento.
+      for (const w of zone.winds || []) {
+        if (w.type === 'up' && w.spiral) {
+          const n = 9;
+          for (let j = 0; j < n; j++) {
+            const a = j * 0.9;
+            const y = w.from + 1.6 + (j / (n - 1)) * (w.to - w.from - 1.4);
+            add(level, w.x + Math.cos(a) * w.r * 0.55, y, w.z + Math.sin(a) * w.r * 0.55);
+          }
+        } else if (w.type === 'up') {
+          for (let y = w.from + 1.8; y < w.to - 0.2; y += 1.7) add(level, w.x, y, w.z);
+        } else if (w.type === 'stream') {
+          for (const f of [0.18, 0.36, 0.54, 0.72, 0.9]) add(level, w.a[0] + (w.b[0] - w.a[0]) * f, w.a[1] + (w.b[1] - w.a[1]) * f, w.a[2] + (w.b[2] - w.a[2]) * f);
+        }
+      }
+      for (const bo of zone.bonus || []) {
+        for (let j = 0; j < (bo.coins || 0); j++) {
+          const a = (j / bo.coins) * TAU;
+          add(level, bo.x + Math.cos(a) * 0.45, bo.top + 0.95, bo.z + Math.sin(a) * 0.45);
         }
       }
     });
@@ -470,7 +623,52 @@ export class Parkour extends Emitter {
   attach(controller) {
     this.controller = controller;
     controller.movers = this.movers;
+    controller.winds = this.winds;
     for (const L of this.levels) if (L.unlocked) controller.pads.push(...L.pads);
+  }
+
+  _makeWind(cfg, level) {
+    const base = { level, type: cfg.type, active: false, k: cfg.type === 'gust' ? 0 : 1, warnK: 0, spiral: !!cfg.spiral };
+    if (cfg.type === 'up') {
+      // y0/y1 se miden en el centro de la cápsula (pies + 0.62).
+      return { ...base, x: cfg.x, z: cfg.z, r: cfg.r, y0: cfg.from + 0.32, y1: cfg.to + 0.89, lift: cfg.lift ?? 7, from: cfg.from, to: cfg.to };
+    }
+    if (cfg.type === 'gust') {
+      const l = Math.hypot(cfg.dir[0], cfg.dir[1]) || 1;
+      return {
+        ...base,
+        x: cfg.x,
+        z: cfg.z,
+        dx: cfg.dir[0] / l,
+        dz: cfg.dir[1] / l,
+        len: cfg.len,
+        wide: cfg.wide,
+        y0: cfg.from,
+        y1: cfg.to,
+        speed: cfg.speed,
+        period: cfg.period,
+        on: cfg.on,
+        warn: cfg.warn ?? 0.8,
+        phase: cfg.phase ?? 0,
+        stage: 'calm',
+      };
+    }
+    const [ax, ay, az] = cfg.a;
+    const [bx, by, bz] = cfg.b;
+    const len = Math.hypot(bx - ax, by - ay, bz - az);
+    return { ...base, ax, ay, az, bx, by, bz, ux: (bx - ax) / len, uy: (by - ay) / len, uz: (bz - az) / len, len, r: cfg.r, speed: cfg.speed };
+  }
+
+  _lightLantern(L, instant = false) {
+    const lt = L.lantern;
+    lt.lit = true;
+    lt.head.material.color.set(this.p.lampWarm);
+    lt.glowT = instant ? 1 : 0;
+    lt.halo.material.opacity = instant ? 0.8 : 0;
+    if (!instant) {
+      this.lit.add(L.level);
+      this._save(LS_LANTERNS, JSON.stringify([...this.lit]));
+    }
   }
 
   _unlock(L, instant) {
@@ -485,6 +683,7 @@ export class Parkour extends Emitter {
       m.active = true;
       m.group.visible = true;
     }
+    for (const w of L.winds) w.active = true;
     if (this.controller) this.controller.pads.push(...L.pads);
     if (instant) {
       L.std.userData.uReveal.value = 1000;
@@ -521,6 +720,8 @@ export class Parkour extends Emitter {
 
   // Punto de reaparición de la zona `level` (la bandera anterior o el inicio).
   checkpointFor(level) {
+    const lt = this.levels[level - 1]?.lantern;
+    if (lt && lt.lit) return { position: lt.position.clone(), yaw: lt.yaw };
     if (level <= 1) {
       const s = ZONES[0].start;
       return { position: new THREE.Vector3(s.x, s.y, s.z), yaw: s.yaw };
@@ -538,6 +739,7 @@ export class Parkour extends Emitter {
   resetProgress() {
     this._save(LS_ZONES, '0');
     this._save(LS_COINS, '[]');
+    this._save(LS_LANTERNS, '[]');
   }
 
   // ── Por frame ─────────────────────────────────────────────────────────────
@@ -553,6 +755,23 @@ export class Parkour extends Emitter {
       m.x = nx;
       m.z = nz;
       m.group.position.set(nx, m.top, nz);
+    }
+    this._stepWinds();
+  }
+
+  // Ráfagas: calma → aviso → sopla (con rampa de subida y de bajada).
+  _stepWinds() {
+    for (const w of this.winds) {
+      if (w.type !== 'gust' || !w.active) continue;
+      const c = (((this.t + w.phase) % w.period) + w.period) % w.period;
+      const calm = w.period - w.on;
+      const stage = c >= calm ? 'on' : c >= calm - w.warn ? 'warn' : 'calm';
+      w.warnK = stage === 'warn' ? (c - (calm - w.warn)) / w.warn : 0;
+      w.k = stage === 'on' ? Math.min(1, (c - calm) / 0.25, (w.period - c) / 0.35) : 0;
+      if (stage !== w.stage) {
+        w.stage = stage;
+        if (stage !== 'calm') this.emit(stage === 'on' ? 'gust' : 'gustWarn', w);
+      }
     }
   }
 
@@ -578,6 +797,13 @@ export class Parkour extends Emitter {
       this.courseLevel = surf ? surf.level : 0;
       this.onGoalPad = !!(surf && surf.goal);
       this.onMover = !!(surf && surf.top !== undefined && surf.group);
+      if (surf && surf.lantern) {
+        const L = this.levels[surf.level - 1];
+        if (L.lantern && !L.lantern.lit) {
+          this._lightLantern(L);
+          this.emit('lantern', L);
+        }
+      }
       const next = this.completed + 1;
       if (next <= this.total) {
         const g = ZONES[next - 1].goal;
@@ -593,6 +819,14 @@ export class Parkour extends Emitter {
 
     for (const L of this.levels) {
       L.flag.update(dt);
+      const lt = L.lantern;
+      if (lt && lt.lit) {
+        // Al encenderse destella y después titila suave.
+        lt.glowT = Math.min(1, lt.glowT + dt * 1.6);
+        const flare = Math.sin(lt.glowT * Math.PI) * (1 - lt.glowT * 0.4);
+        lt.halo.material.opacity = 0.72 + Math.sin(t * 6.3) * 0.05 + Math.sin(t * 13.7) * 0.03 + flare * 0.9;
+        lt.halo.scale.setScalar(2.2 + flare * 1.8);
+      }
       if (!L.revealing) continue;
       L.revealT += dt * 5.5;
       L.std.userData.uReveal.value = L.revealT;

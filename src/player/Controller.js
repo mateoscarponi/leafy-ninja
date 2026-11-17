@@ -65,6 +65,11 @@ export class Controller extends Emitter {
     this.pads = [];
     this.movers = []; // cajas móviles: { x, y, z, hx, hy, hz, dx, dy, dz, active }
     this.riding = null;
+    this.winds = []; // corrientes de aire (las arma Parkour): 'up', 'gust' y 'stream'
+    this.drift = new THREE.Vector3(); // empuje horizontal del viento
+    this.inLift = false;
+    this.windIgnore = 0; // tras saltar, las columnas no te toman por un instante
+    this._wind = { x: 0, z: 0, lift: null, column: false };
     this.events = { jump: false, double: false, triple: false, land: 0, bounce: false };
     this._impact = 0;
 
@@ -99,6 +104,7 @@ export class Controller extends Emitter {
     this.buffer = 0;
     this.airTime = 0;
     this.riding = null;
+    this.drift.set(0, 0, 0);
     this.lastSafe.copy(this.position);
   }
 
@@ -134,7 +140,11 @@ export class Controller extends Emitter {
 
     if (mag > 0.1) this.boost = Math.min(P.boostTime, this.boost + (this.grounded ? dt : dt * 0.5));
     else this.boost = Math.max(0, this.boost - dt * 3);
-    const speed = P.speed * (1 + (P.boost - 1) * (this.boost / P.boostTime)) * (this.enabled && input.sprint ? P.sprint : 1);
+    // Viento: columnas que elevan, ráfagas que empujan y corrientes que llevan.
+    // Dentro de una columna el aire frena: así no se la cruza de largo.
+    this.windIgnore = Math.max(0, this.windIgnore - dt);
+    const wind = this._sampleWind();
+    const speed = P.speed * (1 + (P.boost - 1) * (this.boost / P.boostTime)) * (this.enabled && input.sprint ? P.sprint : 1) * (wind.column ? 0.5 : 1);
     const k = 1 - Math.exp(-(this.grounded ? P.accelGround : P.accelAir) * dt);
     this.velocity.x += (wx * speed - this.velocity.x) * k;
     this.velocity.z += (wz * speed - this.velocity.z) * k;
@@ -175,10 +185,25 @@ export class Controller extends Emitter {
       }
     }
 
-    // Gravedad (más fuerte al caer y si se suelta el salto).
-    const rising = this.velocity.y > 0;
-    const g = rising ? this.gUp * (input.jumpHeld || this.bounced || !this.enabled ? 1 : P.cutGravity) : this.gDown;
-    this.velocity.y = Math.max(this.velocity.y - g * dt, -P.maxFall);
+    // El empuje horizontal del viento va aparte de la velocidad propia (como una cinta).
+    const kd = 1 - Math.exp(-6 * dt);
+    this.drift.x += (wind.x - this.drift.x) * kd;
+    this.drift.z += (wind.z - this.drift.z) * kd;
+    // Saltar adentro de una columna es salir de ella: el salto conserva su arco.
+    if (jumpedNow) this.windIgnore = 0.35;
+    this.inLift = wind.lift !== null && !jumpedNow;
+
+    if (this.inLift) {
+      // Dentro de una corriente: no hay gravedad, la velocidad vertical va
+      // hacia la del viento y se recuperan el doble y el triple salto.
+      this.velocity.y += (wind.lift - this.velocity.y) * (1 - Math.exp(-6.5 * dt));
+      if (this.jumps > 1) this.jumps = 1;
+    } else {
+      // Gravedad (más fuerte al caer y si se suelta el salto).
+      const rising = this.velocity.y > 0;
+      const g = rising ? this.gUp * (input.jumpHeld || this.bounced || !this.enabled ? 1 : P.cutGravity) : this.gDown;
+      this.velocity.y = Math.max(this.velocity.y - g * dt, -P.maxFall);
+    }
 
     // Integración con subpasos y colisión.
     const wasGrounded = this.grounded;
@@ -188,6 +213,8 @@ export class Controller extends Emitter {
     const sdt = dt / P.steps;
     for (let i = 0; i < P.steps; i++) {
       this.position.addScaledVector(this.velocity, sdt);
+      this.position.x += this.drift.x * sdt;
+      this.position.z += this.drift.z * sdt;
       this._collide(sdt);
     }
 
@@ -323,6 +350,58 @@ export class Controller extends Emitter {
       this.grounded = true;
       this.velocity.y = 0;
     }
+  }
+
+  // Suma el viento en el centro de la cápsula. `lift` es la velocidad vertical
+  // a la que lleva una corriente (null = afuera de toda corriente).
+  _sampleWind() {
+    const out = this._wind;
+    out.x = 0;
+    out.z = 0;
+    out.lift = null;
+    out.column = false;
+    if (!this.enabled || !this.winds.length) return out;
+    const px = this.position.x;
+    const py = this.position.y + PHYS.segment * 0.5;
+    const pz = this.position.z;
+    for (const w of this.winds) {
+      if (!w.active || w.k < 0.01) continue;
+      if (w.type === 'up') {
+        if (this.windIgnore > 0) continue;
+        const dx = px - w.x;
+        const dz = pz - w.z;
+        if (dx * dx + dz * dz > w.r * w.r || py < w.y0 || py > w.y1 + 1) continue;
+        // Arriba de todo la corriente afloja: el personaje queda flotando.
+        const s = Math.min(1, Math.max(0, (w.y1 - py) / 1.6));
+        const lift = (-1.4 + (w.lift + 1.4) * s) * w.k;
+        out.lift = out.lift === null ? lift : Math.max(out.lift, lift);
+        // Tira suave hacia el centro (se puede salir caminando hacia afuera).
+        out.column = true;
+        out.x += (w.x - px) * 0.9;
+        out.z += (w.z - pz) * 0.9;
+      } else if (w.type === 'gust') {
+        const dx = px - w.x;
+        const dz = pz - w.z;
+        const u = dx * w.dx + dz * w.dz;
+        const v = dz * w.dx - dx * w.dz;
+        if (Math.abs(u) > w.len / 2 || Math.abs(v) > w.wide / 2 || py < w.y0 || py > w.y1) continue;
+        out.x += w.dx * w.speed * w.k;
+        out.z += w.dz * w.speed * w.k;
+      } else if (w.type === 'stream') {
+        const t = (px - w.ax) * w.ux + (py - w.ay) * w.uy + (pz - w.az) * w.uz;
+        if (t < 0 || t > w.len) continue;
+        const ox = w.ax + w.ux * t - px;
+        const oy = w.ay + w.uy * t - py;
+        const oz = w.az + w.uz * t - pz;
+        if (ox * ox + oy * oy + oz * oz > w.r * w.r) continue;
+        // Lleva a lo largo del eje y tira suave hacia el centro.
+        out.x += w.ux * w.speed + ox * 1.6;
+        out.z += w.uz * w.speed + oz * 1.6;
+        const lift = w.uy * w.speed + oy * 2.2;
+        out.lift = out.lift === null ? lift : Math.max(out.lift, lift);
+      }
+    }
+    return out;
   }
 
   _checkPads() {

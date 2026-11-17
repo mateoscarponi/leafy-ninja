@@ -1012,10 +1012,18 @@ body[data-mode='coffee'] .support-panel {
 }
 
 /* ── Sonido ─────────────────────────────────────────────────────────────── */
-.sound-toggle {
+/* ── Música: vinilo + tema que suena ─────────────────────────────────────── */
+.music-dock {
   position: absolute;
   right: var(--gutter);
-  bottom: var(--gutter);
+  bottom: calc(var(--gutter) - 6px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: none;
+}
+.sound-toggle {
   display: grid;
   place-items: center;
   width: 46px;
@@ -1026,42 +1034,211 @@ body[data-mode='coffee'] .support-panel {
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   cursor: pointer;
+  pointer-events: auto;
 }
-.bars {
-  display: flex;
-  align-items: flex-end;
-  gap: 3px;
-  height: 16px;
+.now-playing {
+  margin: 0;
+  max-width: min(260px, 60vw);
+  min-height: 1em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  opacity: 0.85;
+  transition: opacity 0.5s var(--ease);
 }
-.bars i {
-  width: 3px;
-  height: 100%;
+.now-playing.swap {
+  opacity: 0;
+}
+/* Disco de vinilo que gira (el brillo queda quieto, como un disco real). */
+.vinyl {
+  position: relative;
+  display: block;
+  width: 26px;
+  height: 26px;
+}
+.vinyl-sm {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.vinyl-disc {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%, transparent 0 31%, rgba(255, 255, 255, 0.07) 31.5% 32.5%, transparent 33%),
+    radial-gradient(circle at 50% 50%, transparent 0 46%, rgba(255, 255, 255, 0.06) 46.5% 47.5%, transparent 48%),
+    repeating-radial-gradient(circle at 50% 50%, #120d0a 0 0.7px, #251b15 0.7px 1.4px);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.09),
+    0 1px 4px rgba(0, 0, 0, 0.55);
+  animation: vinyl-spin 2.4s linear infinite;
+}
+.vinyl-label {
+  position: absolute;
+  inset: 31%;
+  border-radius: 50%;
+  background: radial-gradient(circle, #1e1612 0 13%, var(--accent) 14% 100%);
+}
+.vinyl-label::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 9%;
+  width: 22%;
+  height: 26%;
   border-radius: 2px;
-  background: var(--accent);
-  transform-origin: bottom;
-  animation: eq 1.1s ease-in-out infinite;
+  background: var(--rust);
+  transform: translateX(-50%);
 }
-.bars i:nth-child(2) {
-  animation-delay: -0.3s;
+.vinyl-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 25deg,
+    rgba(255, 236, 200, 0) 0deg,
+    rgba(255, 236, 200, 0.2) 28deg,
+    rgba(255, 236, 200, 0) 58deg,
+    rgba(255, 236, 200, 0) 180deg,
+    rgba(255, 236, 200, 0.12) 208deg,
+    rgba(255, 236, 200, 0) 238deg
+  );
+  pointer-events: none;
 }
-.bars i:nth-child(3) {
-  animation-delay: -0.6s;
+.sound-toggle.off .vinyl-disc {
+  animation-play-state: paused;
+  filter: saturate(0.4) brightness(0.75);
 }
-.bars i:nth-child(4) {
-  animation-delay: -0.85s;
-}
-.sound-toggle.off .bars i {
-  animation: none;
-  transform: scaleY(0.2);
-  background: var(--ink-soft);
-}
-@keyframes eq {
-  0%,
-  100% {
-    transform: scaleY(0.3);
+@keyframes vinyl-spin {
+  to {
+    transform: rotate(360deg);
   }
-  50% {
-    transform: scaleY(1);
+}
+
+/* ── Pausa (Esc) ────────────────────────────────────────────────────────── */
+.pause {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  background: rgba(20, 14, 10, 0.28);
+  animation: pause-in 0.25s var(--ease);
+}
+.pause[hidden] {
+  display: none;
+}
+.pause-card {
+  display: grid;
+  gap: 14px;
+  width: 232px;
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+  animation: pause-card-in 0.3s var(--ease);
+}
+.pause-resume {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 11px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #1e1612;
+  font-family: var(--display);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 0 24px rgba(219, 171, 82, 0.3);
+  transition:
+    transform 0.2s var(--ease),
+    background 0.3s var(--ease);
+}
+.pause-resume:hover {
+  background: var(--accent-2);
+}
+.pause-resume:active {
+  transform: scale(0.97);
+}
+.pause-resume:focus-visible,
+.pause-slider:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 3px;
+}
+.pause-play {
+  width: 0;
+  height: 0;
+  border-left: 8px solid currentColor;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+}
+.pause-vol {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 4px;
+}
+.pause-slider {
+  --fill: 70%;
+  flex: 1;
+  height: 4px;
+  margin: 0;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--accent) var(--fill), rgba(255, 255, 255, 0.14) var(--fill));
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+.pause-slider::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent-2);
+  box-shadow: 0 0 10px rgba(240, 198, 116, 0.55);
+  -webkit-appearance: none;
+  appearance: none;
+}
+.pause-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent-2);
+  box-shadow: 0 0 10px rgba(240, 198, 116, 0.55);
+}
+.pause-value {
+  width: 24px;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  text-align: right;
+  color: var(--accent-2);
+}
+@keyframes pause-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pause-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
   }
 }
 
@@ -1104,7 +1281,7 @@ body.is-touch:not([data-mode='explore']) .touch {
 .touch-jump {
   position: absolute;
   right: calc(var(--gutter) + 6px);
-  bottom: calc(var(--gutter) + 70px);
+  bottom: calc(var(--gutter) + 84px);
   width: 86px;
   height: 86px;
   border-radius: 50%;
@@ -1431,5 +1608,8 @@ body:not([data-mode='explore']) .stars-counter {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  .vinyl-disc {
+    animation: none !important;
   }
 }
