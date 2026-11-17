@@ -246,8 +246,11 @@ export class Controller extends Emitter {
     const len = _delta.length();
     if (len < 1e-6) return;
     const onGround = _delta.y > Math.abs(sdt * this.velocity.y * 0.25) && _delta.y / len > 0.5;
-    this.position.copy(_seg.start);
     _n.copy(_delta).divideScalar(len);
+    // En pisos caminables (< ~32°) empujar sólo hacia arriba: así no se
+    // resbala por pendientes suaves como el toldo del café.
+    if (onGround && _n.y > 0.85) this.position.y += len / _n.y;
+    else this.position.copy(_seg.start);
     if (onGround) {
       this.grounded = true;
       if (this.velocity.y < 0) this.velocity.y = 0;
