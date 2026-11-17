@@ -254,6 +254,8 @@ export class World {
     const matrix = mat4([x, 0, z]);
     b.addRaw(t.canopy, { layer: 'canopy', matrix });
     b.addRaw(t.trunk, { layer: 'std', matrix });
+    // La copa es sólida: choca con el personaje y se puede subir y caminar arriba.
+    b.addCollider(t.canopy, matrix);
     t.canopy.dispose();
     t.trunk.dispose();
     b.addCollider(new THREE.CylinderGeometry(t.trunkRadius, t.trunkRadius * 1.15, t.height, 8), mat4([x, t.height / 2, z]), { ghost: true });
@@ -868,7 +870,8 @@ export class World {
 
   // follow: true mientras la cámara sigue al personaje (las tomas fijas no calan copas).
   update(dt, t, focus, follow = true) {
-    this.uTube.value = follow ? 1 : 0;
+    // Las copas son sólidas: ya no se calan cuando tapan al personaje.
+    this.uTube.value = 0;
     this.uWindT.value = t;
     this.uFocus.value.set(focus.x, focus.y + 0.7, focus.z);
     // La luz direccional (y su sombra) sigue al jugador, alineada a texels.
