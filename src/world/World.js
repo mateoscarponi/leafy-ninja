@@ -5,6 +5,7 @@ import { StaticBuilder, mat4, rng, jitter } from './StaticBuilder.js';
 import { glowTexture, neonTexture, signTexture, floorLabelTexture } from './textures.js';
 import { KEYS, KEY_SIZE } from './Keycaps.js';
 import { voxelTree, voxelRock } from './Voxels.js';
+import { buildGreatOak } from './GreatOak.js';
 import { CoffeeStand } from './CoffeeStand.js';
 
 const TAU = Math.PI * 2;
@@ -51,6 +52,7 @@ export class World {
     this.coffee = new CoffeeStand(this);
     this._decorate();
     this._distant();
+    buildGreatOak(this); // el árbol de la zona 5: se ve desde el comienzo
 
     this._materials();
     const { meshes, collider, surface } = this.b.build(this.materials);

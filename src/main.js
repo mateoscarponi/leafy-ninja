@@ -366,6 +366,17 @@ async function boot() {
           ui.toast(copy.zone.unlocked, copy.zone.unlockedText, 'info');
         }, 1700);
       } else {
+        // Final: la copa del Gran Roble explota en hojas y chispas doradas.
+        const top = at.clone();
+        for (let k = 0; k < 3; k++) {
+          setTimeout(() => {
+            leaves.burst(top, { radius: 9 + k * 3, count: 120, height: 10 + k * 3, duration: 3 });
+            feetPos.copy(top).setY(top.y + 2 + k * 1.5);
+            sparks.emit({ position: feetPos, count: 50, color: palette.accent2, intensity: 2.6, speed: 7 + k * 2, spread: 1, up: 4, life: 1.1, size: 0.17, gravity: 2.5, drag: 1.6 });
+            sparks.emit({ position: feetPos, count: 30, color: palette.glowRust, intensity: 2.3, speed: 5 + k * 2, spread: 1, up: 3.5, life: 1, size: 0.14, gravity: 2.5, drag: 1.8 });
+            audio.whoosh();
+          }, 500 + k * 650);
+        }
         setTimeout(() => ui.toast(copy.zone.all, copy.zone.allText, 'star'), 2300);
       }
     });
@@ -382,6 +393,15 @@ async function boot() {
   });
   parkour.on('gust', (w) => {
     if (nearWind(w)) audio.gust();
+  });
+  // Montones de hojas del Gran Roble: susurro al pisarlos y lluvia de hojas al desarmarse.
+  const pileAt = new THREE.Vector3();
+  parkour.on('crumbleStart', () => audio.leaves(0.9));
+  parkour.on('crumble', (m) => {
+    audio.leaves(1);
+    pileAt.set(m.x, m.top, m.z);
+    leaves.burst(pileAt, { radius: 1.1, count: 26, height: 1.6, duration: 1.4 });
+    leaves.impact(pileAt, 0.8);
   });
   parkour.on('lantern', (L) => {
     audio.lantern();

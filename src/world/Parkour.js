@@ -3,6 +3,9 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { Emitter } from '../core/emitter.js';
 import { StaticBuilder, mat4, jitter } from './StaticBuilder.js';
 import { flagTexture, glowTexture } from './textures.js';
+import { OAK, polar } from './GreatOak.js';
+import { VoxelGrid } from './Voxels.js';
+import { treeSets } from '../theme.js';
 
 const LS_ZONES = 'mateo.parkour';
 const LS_COINS = 'mateo.coins';
@@ -117,9 +120,182 @@ const ZONES = [
     ],
     bonus: [{ x: 12.6, top: 51.4, z: -57.2, sx: 1.6, sz: 1.6, coins: 3 }],
     // Flotando 1 m arriba y a 0,3 m del borde: se llega dejándose caer.
-    goal: { x: -20.75, top: 64.0, z: -89.68, r: 2.4, flagAt: [0.9, 1.0], yaw: 3.14, spire: 9, via: 'wind' },
+    // yaw: al reaparecer mira hacia el primer hongo del Gran Roble.
+    goal: { x: -20.75, top: 64.0, z: -89.68, r: 2.4, flagAt: [0.9, 1.0], yaw: -2.49, spire: 9, via: 'wind' },
   },
 ];
+ZONES.push(oakZone());
+
+// Zona 5 — El Gran Roble (el final). Se escala el árbol gigante en espiral:
+// presentar (escalera de hongos de repisa que abrazan el tronco, anchos y
+// seguros), farol y mirador, elemento nuevo 1 (montones de hojas secas que se
+// desarman: el primero tapa un hueco chico y se cae detrás tuyo; después una
+// escalera de cuatro que obliga a no quedarse quieto), elemento nuevo 2
+// (hamacas en contrafase: se salta cuando pasan juntas por el centro),
+// repaso (la columna de viento de la zona 4 sube por afuera de la copa) y
+// cierre (caminar por la cima de la copa hasta la bandera final).
+function oakZone() {
+  const fungus = (phi, span, depth, top, tone) => {
+    const [x, z] = polar(phi, OAK.trunkR - 0.15 + depth * 0.5);
+    return { kind: 'fungus', phi, span, depth, top, tone, x, z, sx: depth * 1.5, sz: depth * 1.5 };
+  };
+  const deck = (name, extra = {}) => {
+    const d = OAK.decks[name];
+    const [x, z] = polar(d.phi, (d.r0 + d.r1) / 2);
+    const size = Math.max(d.r1 - d.r0, d.width);
+    return { kind: 'marker', x, z, top: d.top, sx: size, sz: size, ...extra };
+  };
+  const pile = (phi, r, top, size = 1.5) => {
+    const [x, z] = polar(phi, r);
+    return { x, z, top, sx: size, sz: size, move: { kind: 'crumble', delay: 0.75 } };
+  };
+  const swing = (i) => {
+    const s = OAK.swings[i];
+    const [x, z] = polar(s.phi, s.r);
+    // Contrafase: se cruzan en el centro. Recorrido y velocidad moderados
+    // (±17°, 3,8 s, máx. ~2,3 m/s) para que el final no sea un pico de frustración.
+    return { x, z, top: s.pivotY - s.len, sx: 1.6, sz: 1.6, move: { kind: 'swing', amp: 0.3, period: 3.8, ...s } };
+  };
+  // Farol en la punta de la rama del mirador, mirando hacia donde sigue el camino.
+  const lanternDeck = deck('lantern');
+  const [lx, lz] = polar(OAK.decks.lantern.phi, 8.7);
+  const a = (OAK.decks.lantern.phi * Math.PI) / 180;
+  lanternDeck.lantern = [lx - Math.sin(a) * 1.25 - lanternDeck.x, lz + Math.cos(a) * 1.25 - lanternDeck.z];
+  lanternDeck.lanternYaw = Math.atan2(-Math.sin(a), Math.cos(a));
+  const [cx, cz] = polar(OAK.column.phi, OAK.column.r);
+  const [tx, tz] = polar(OAK.column.phi, 10.7);
+  return {
+    trim: 'glowFinal',
+    flag: ['#5E3A1F', '#DBAB52'],
+    route: [
+      // Una vuelta al tronco: el primero, ancho y apenas 0,8 m más alto que la
+      // meta 4; después escalones de 1,5 m con huecos de 15° (~1,1 m). Las
+      // puntas de los hongos son romas: el camino de uno al otro queda por
+      // fuera de la corteza (con puntas finas, la línea recta cruzaba el tronco).
+      fungus(52.6, 60, 2.6, 64.8, 0),
+      fungus(125.1, 55, 2.3, 66.3, 1),
+      fungus(195.1, 55, 2.3, 67.8, 0),
+      fungus(265.1, 55, 2.3, 69.3, 1),
+      fungus(332.6, 50, 2.3, 70.8, 0),
+      lanternDeck,
+      pile(45.5, 9.4, 72.6, 1.3),
+      deck('landing'),
+      pile(73, 8.7, 73.6),
+      pile(88, 10.1, 74.7),
+      pile(103, 8.7, 75.8),
+      pile(118, 10.1, 76.9),
+      deck('swings'),
+      swing(0),
+      swing(1),
+      swing(2),
+      deck('wind'),
+      { kind: 'marker', x: tx, z: tz, top: OAK.plateau, sx: 2.4, sz: 2.4, via: 'wind' },
+    ],
+    winds: [{ type: 'up', x: cx, z: cz, r: OAK.column.radius, from: 78.0, to: OAK.plateau + 0.8, spiral: true }],
+    goal: { x: OAK.x, top: OAK.plateau + 0.8, z: OAK.z, r: 2.6, flagAt: [0.95, -0.95], yaw: 0.75, summit: true },
+  };
+}
+
+// Colores de los hongos de repisa: sombrero, borde del sombrero, ribete y laminillas.
+const FUNGUS_TONES = [
+  { cap: '#EFE3C8', capEdge: '#DBAB52', rim: '#BC5B2C', gill: '#8F5624' },
+  { cap: '#E4B862', capEdge: '#CC9140', rim: '#7F3618', gill: '#5E3A1F' },
+];
+const D2R = Math.PI / 180;
+const _fc = new THREE.Color();
+const _fc2 = new THREE.Color();
+const _swingQ = new THREE.Quaternion();
+const X_AXIS = new THREE.Vector3(1, 0, 0);
+
+// Hongo de repisa que abraza el tronco: media luna con el sombrero claro, el
+// borde redondeado y laminillas debajo. Colores por vértice; uv.x = orden de
+// aparición (como el resto de la zona).
+function fungusGeometry({ ri, depth, span, thick, tone, seq = 0 }) {
+  const T = FUNGUS_TONES[tone % FUNGUS_TONES.length];
+  const U = 22;
+  // [radial 0..1, altura relativa, banda: 0 sombrero, 1 borde, 2 ribete, 3 laminillas]
+  const prof = [
+    [0, 0.0, 0], [0.3, 0.05, 0], [0.62, 0.03, 0], [0.86, -0.07, 1], [0.98, -0.3, 2], [1.0, -0.5, 2], [0.93, -0.7, 3], [0.7, -0.86, 3], [0.38, -0.98, 3], [0, -1.35, 3],
+  ];
+  const rows = [];
+  for (let u = 0; u <= U; u++) {
+    const f = u / U;
+    const ang = (-span / 2 + span * f) * D2R;
+    const s = 0.55 + 0.45 * Math.pow(Math.sin(Math.PI * f), 0.5);
+    const dep = depth * s;
+    const th = thick * (0.55 + 0.45 * s);
+    rows.push(
+      prof.map(([t, yy, band]) => {
+        const rr = ri + dep * t;
+        if (band === 0) _fc.set(T.cap).lerp(_fc2.set(T.capEdge), t * t * 0.9);
+        else if (band === 1) _fc.set(T.capEdge);
+        else if (band === 2) _fc.set(T.rim);
+        else _fc.set(T.gill).multiplyScalar(u % 2 ? 0.8 : 1);
+        return [Math.cos(ang) * rr, yy * th, Math.sin(ang) * rr, _fc.r, _fc.g, _fc.b];
+      }),
+    );
+  }
+  const pos = [];
+  const col = [];
+  for (let u = 0; u < U; u++) {
+    for (let k = 0; k < prof.length - 1; k++) {
+      const a = rows[u][k];
+      const b = rows[u + 1][k];
+      const c = rows[u + 1][k + 1];
+      const d = rows[u][k + 1];
+      for (const v of [a, b, c, a, c, d]) {
+        pos.push(v[0], v[1], v[2]);
+        col.push(v[3], v[4], v[5]);
+      }
+    }
+  }
+  // Tapas de las puntas (el perfil cerrado como abanico desde su centro).
+  for (const [u, flip] of [[0, true], [U, false]]) {
+    const ring = rows[u];
+    const c = ring.reduce((acc, v) => [acc[0] + v[0] / ring.length, acc[1] + v[1] / ring.length, acc[2] + v[2] / ring.length], [0, 0, 0]);
+    // Color del costado (ribete), no del sombrero: si no, la punta se ve como un papel claro.
+    const cc = rows[u][4];
+    for (let k = 0; k < ring.length; k++) {
+      const a = ring[k];
+      const b = ring[(k + 1) % ring.length];
+      const tri = flip ? [c, b, a] : [c, a, b];
+      for (const v of tri) {
+        pos.push(v[0], v[1], v[2]);
+        col.push(cc[3] * 0.85, cc[4] * 0.85, cc[5] * 0.85);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const uv = new Float32Array((pos.length / 3) * 2);
+  for (let i = 0; i < uv.length; i += 2) uv[i] = seq;
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+}
+
+// Montón de hojas secas en vóxeles (para las plataformas que se desarman).
+function leafPileGeometry(sx, sz, seed) {
+  const v = 0.22;
+  const grid = new VoxelGrid(v);
+  const tones = [...treeSets.honey.base, ...treeSets.copper.base, ...treeSets.copper.deep, '#E0873A'];
+  let s = seed * 9301 + 49297;
+  const rand = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+  const nx = Math.round(sx / v / 2);
+  const nz = Math.round(sz / v / 2);
+  for (let i = -nx; i < nx; i++) {
+    for (let k = -nz; k < nz; k++) {
+      const ex = (i + 0.5) / nx;
+      const ez = (k + 0.5) / nz;
+      const d = Math.max(Math.abs(ex), Math.abs(ez)) * 0.6 + Math.hypot(ex, ez) * 0.4;
+      if (d > 1.02) continue;
+      const h = 1 + Math.round((1 - d) * 2.2 + rand() * 0.8);
+      for (let j = 0; j < h; j++) grid.set(i, j - 3, k, tones[Math.floor(rand() * tones.length) % tones.length], 0.9 + rand() * 0.2);
+    }
+  }
+  return grid.build();
+}
 
 const rbox = (w, h, d, radius = 0.12, seg = 2) => new RoundedBoxGeometry(w, h, d, seg, Math.min(radius, w / 2 - 0.001, h / 2 - 0.001, d / 2 - 0.001));
 
@@ -296,6 +472,15 @@ export class Parkour extends Emitter {
   _platform(b, plat, trim, seq) {
     const p = this.p;
     const { x, top, z, sx, sz, kind } = plat;
+    if (kind === 'fungus') {
+      this._fungus(b, plat, seq);
+      return;
+    }
+    if (kind === 'marker') {
+      // La plataforma ya existe en el mundo (rama del Gran Roble): solo el farol.
+      if (plat.lantern) this._lanternPost(b, plat, seq);
+      return;
+    }
     if (kind === 'beam') {
       // Viga angosta de tablones.
       const n = Math.max(4, Math.round(sx / 0.5));
@@ -320,12 +505,32 @@ export class Parkour extends Emitter {
       b.add(rbox(w.sx + 0.04, 0.07, w.sz + 0.04, 0.03), { color: trim, intensity: 1.5, layer: 'glow', matrix: mat4([w.x, top + w.h, w.z]), seq });
     }
     if (plat.pad) this._mushroom(b, x, top, z, seq);
-    if (plat.lantern) {
-      // Poste del farol (la cabeza va aparte porque se enciende).
-      const [lx, lz] = plat.lantern;
-      b.add(new THREE.CylinderGeometry(0.3, 0.36, 0.14, 12), { color: p.pathDark, matrix: mat4([x + lx, top + 0.07, z + lz]), seq });
-      b.add(new THREE.CylinderGeometry(0.06, 0.075, 1.9, 8), { color: p.woodDark, matrix: mat4([x + lx, top + 0.95, z + lz]), collide: true, seq });
-      b.add(new THREE.BoxGeometry(0.42, 0.06, 0.06), { color: p.woodDark, matrix: mat4([x + lx - 0.18, top + 1.86, z + lz]), seq });
+    if (plat.lantern) this._lanternPost(b, plat, seq);
+  }
+
+  // Poste del farol (la cabeza va aparte porque se enciende).
+  _lanternPost(b, plat, seq) {
+    const p = this.p;
+    const { x, top, z } = plat;
+    const [lx, lz] = plat.lantern;
+    b.add(new THREE.CylinderGeometry(0.3, 0.36, 0.14, 12), { color: p.pathDark, matrix: mat4([x + lx, top + 0.07, z + lz]), seq });
+    b.add(new THREE.CylinderGeometry(0.06, 0.075, 1.9, 8), { color: p.woodDark, matrix: mat4([x + lx, top + 0.95, z + lz]), collide: true, seq });
+    b.add(new THREE.BoxGeometry(0.42, 0.06, 0.06), { color: p.woodDark, matrix: mat4([x + lx - 0.18, top + 1.86, z + lz]), seq });
+  }
+
+  // Hongo de repisa pegado al tronco del Gran Roble, con hongos chiquitos de
+  // adorno arriba y abajo (esos no chocan).
+  _fungus(b, plat, seq) {
+    const m = mat4([OAK.x, plat.top, OAK.z], [0, -plat.phi * D2R, 0]);
+    const ri = OAK.trunkR - 0.25;
+    const geo = fungusGeometry({ ri, depth: plat.depth, span: plat.span, thick: 0.55, tone: plat.tone, seq });
+    b.addRaw(geo, { layer: 'std', matrix: m });
+    b.addCollider(geo, m);
+    geo.dispose();
+    for (const [dy, dphi, scale] of [[-1.1, plat.span * 0.32, 0.36], [-0.75, -plat.span * 0.38, 0.28], [2.1, plat.span * 0.18, 0.22]]) {
+      const small = fungusGeometry({ ri, depth: plat.depth * scale, span: plat.span * scale * 1.2, thick: 0.55 * (0.5 + scale), tone: plat.tone + 1, seq });
+      b.addRaw(small, { layer: 'std', matrix: mat4([OAK.x, plat.top + dy, OAK.z], [0, -(plat.phi + dphi) * D2R, 0]) });
+      small.dispose();
     }
   }
 
@@ -392,7 +597,7 @@ export class Parkour extends Emitter {
       const tower = new THREE.CylinderGeometry(r - 0.15, r + 0.35, top, 12, 4);
       jitter(tower, 0.12, 21);
       b.add(tower, { color: p.rock, matrix: mat4([x, top / 2, z]), collide: true, flat: true, seq });
-    } else {
+    } else if (!goal.summit) {
       const cone = jitter(new THREE.ConeGeometry(r * 0.85, 2.6, 9, 3).translate(0, 1.3, 0).rotateX(Math.PI), 0.25, x + z, true);
       b.add(cone, { color: p.rock, matrix: mat4([x, top - 0.6, z]), flat: true, seq });
       if (goal.spire) {
@@ -485,8 +690,16 @@ export class Parkour extends Emitter {
       if (L.lantern.lit) this._lightLantern(L, true);
     }
 
-    // Plataformas móviles: cajas analíticas, cada una con su malla.
+    // Plataformas móviles: cajas analíticas, cada una con su malla. Además de
+    // las que se deslizan, hay montones de hojas que se desarman y hamacas.
     for (const { plat, seq: s } of statics) {
+      const kind = plat.move.kind;
+      if (kind === 'crumble' || kind === 'swing') {
+        const m = kind === 'crumble' ? this._crumbleMover(plat, s, level) : this._swingMover(plat, s, level);
+        L.movers.push(m);
+        this.movers.push(m);
+        continue;
+      }
       const mb = new StaticBuilder();
       const h = 0.7;
       mb.add(rbox(plat.sx, h, plat.sz, 0.16, 3), { color: p.wood, matrix: mat4([0, -h / 2, 0]) });
@@ -538,6 +751,112 @@ export class Parkour extends Emitter {
     L.flagPos = new THREE.Vector3(zone.goal.x + fx, zone.goal.top, zone.goal.z + fz);
     L.flag = new Flag(this.group, flagTexture(zone.flag[0], zone.flag[1]), this.uFlagT, p);
     return L;
+  }
+
+  // Montón de hojas secas: al pisarlo tiembla (aviso) y a los `delay` s se
+  // desarma en una lluvia de hojas; vuelve a formarse un rato después.
+  _crumbleMover(plat, s, level) {
+    const geo = leafPileGeometry(plat.sx, plat.sz, s + level * 17);
+    const mesh = new THREE.Mesh(geo, this.world.materials.std);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    const mg = new THREE.Group();
+    mg.add(mesh);
+    mg.position.set(plat.x, plat.top, plat.z);
+    mg.visible = false;
+    this.group.add(mg);
+    const hy = 0.35;
+    return {
+      kind: 'crumble',
+      level,
+      top: plat.top,
+      x: plat.x,
+      y: plat.top - hy,
+      z: plat.z,
+      hx: plat.sx / 2,
+      hy,
+      hz: plat.sz / 2,
+      dx: 0,
+      dy: 0,
+      dz: 0,
+      active: false,
+      seq: s,
+      group: mg,
+      state: 'idle',
+      t: 0,
+      delay: plat.move.delay ?? 0.75,
+    };
+  }
+
+  // Hamaca: asiento de tablas colgado de una rama con dos sogas. Se balancea
+  // hacia afuera y hacia adentro del tronco (de costado respecto del camino) y
+  // el asiento queda siempre horizontal.
+  _swingMover(plat, s, level) {
+    const p = this.p;
+    const mv = plat.move;
+    const a = mv.phi * D2R;
+    const dirX = Math.cos(a);
+    const dirZ = Math.sin(a);
+    const [px, pz] = polar(mv.phi, mv.r);
+    const yaw = -(a + Math.PI / 2); // eje X local = tangente al tronco
+    const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    const sb = new StaticBuilder();
+    const W = plat.sx;
+    for (let i = -1; i <= 1; i++) sb.add(rbox(W, 0.12, W / 3 - 0.05, 0.04), { color: i === 0 ? p.wood : '#A8682A', matrix: mat4([0, -0.06, (i * W) / 3]) });
+    for (const sx of [-W * 0.36, W * 0.36]) sb.add(new THREE.BoxGeometry(0.12, 0.09, W - 0.06), { color: p.woodDark, matrix: mat4([sx, -0.17, 0]) });
+    for (const sx of [-0.62, 0.62]) sb.add(new THREE.TorusGeometry(0.06, 0.018, 6, 12), { color: p.metal, matrix: mat4([sx, 0.04, 0], [0, Math.PI / 2, 0]) });
+    const seat = sb.build({ std: this.world.materials.std, glow: this.world.materials.glow });
+    const mg = new THREE.Group();
+    for (const m of Object.values(seat.meshes)) mg.add(m);
+    seat.meshes.std.castShadow = true;
+    seat.meshes.std.receiveShadow = true;
+    mg.quaternion.copy(qYaw);
+    mg.visible = false;
+    this.group.add(mg);
+
+    // Sogas y travesaño en un grupo que gira en el punto de donde cuelga.
+    const rb = new StaticBuilder();
+    for (const sx of [-0.62, 0.62]) rb.add(new THREE.CylinderGeometry(0.032, 0.032, mv.len, 6), { color: '#CDB48A', matrix: mat4([sx, -mv.len / 2, 0]) });
+    rb.add(new THREE.CylinderGeometry(0.09, 0.09, 1.5, 10), { color: p.woodDark, matrix: mat4([0, 0, 0], [0, 0, Math.PI / 2]) });
+    for (const sx of [-0.62, 0.62]) rb.add(new THREE.CylinderGeometry(0.12, 0.12, 0.08, 10), { color: p.metal, matrix: mat4([sx, 0, 0], [0, 0, Math.PI / 2]) });
+    const ropes = rb.build({ std: this.world.materials.std, glow: this.world.materials.glow });
+    const pg = new THREE.Group();
+    for (const m of Object.values(ropes.meshes)) pg.add(m);
+    pg.position.set(px, mv.pivotY, pz);
+    pg.quaternion.copy(qYaw);
+    pg.visible = false;
+    this.group.add(pg);
+
+    const hy = 0.2;
+    const top = mv.pivotY - mv.len;
+    return {
+      kind: 'swing',
+      level,
+      top,
+      x: px,
+      y: top - hy,
+      z: pz,
+      hx: plat.sx / 2,
+      hy,
+      hz: plat.sz / 2,
+      dx: 0,
+      dy: 0,
+      dz: 0,
+      active: false,
+      seq: s,
+      group: mg,
+      pivotGroup: pg,
+      px,
+      py: mv.pivotY,
+      pz,
+      dirX,
+      dirZ,
+      len: mv.len,
+      amp: mv.amp,
+      w: (Math.PI * 2) / mv.period,
+      phase: mv.phase || 0,
+      qYaw,
+    };
   }
 
   _buildCoins() {
@@ -682,6 +1001,7 @@ export class Parkour extends Emitter {
     for (const m of L.movers) {
       m.active = true;
       m.group.visible = true;
+      if (m.pivotGroup) m.pivotGroup.visible = true;
     }
     for (const w of L.winds) w.active = true;
     if (this.controller) this.controller.pads.push(...L.pads);
@@ -689,15 +1009,20 @@ export class Parkour extends Emitter {
       L.std.userData.uReveal.value = 1000;
       L.glow.userData.uReveal.value = 1000;
       L.meshes.std.castShadow = true;
-      for (const m of L.movers) m.group.scale.setScalar(1);
+      for (const m of L.movers) this._moverScale(m, 1);
     } else {
       L.revealing = true;
       L.revealT = 0;
       L.std.userData.uReveal.value = 0;
       L.glow.userData.uReveal.value = 0;
       L.meshes.std.castShadow = false;
-      for (const m of L.movers) m.group.scale.setScalar(0.001);
+      for (const m of L.movers) this._moverScale(m, 0.001);
     }
+  }
+
+  _moverScale(m, k) {
+    m.group.scale.setScalar(k);
+    if (m.pivotGroup) m.pivotGroup.scale.setScalar(k);
   }
 
   // Abre la zona n (1 = la primera) con su animación de entrada.
@@ -747,6 +1072,14 @@ export class Parkour extends Emitter {
   stepMovers(dt) {
     this.t += dt;
     for (const m of this.movers) {
+      if (m.kind === 'swing') {
+        this._stepSwing(m);
+        continue;
+      }
+      if (m.kind === 'crumble') {
+        this._stepCrumble(m, dt);
+        continue;
+      }
       const s = Math.sin(this.t * m.speed + m.phase);
       const nx = m.cx + m.ax * s;
       const nz = m.cz + m.az * s;
@@ -757,6 +1090,83 @@ export class Parkour extends Emitter {
       m.group.position.set(nx, m.top, nz);
     }
     this._stepWinds();
+  }
+
+  // Péndulo: el asiento sigue un arco y queda horizontal; las sogas giran.
+  _stepSwing(m) {
+    const th = m.amp * Math.sin(this.t * m.w + m.phase);
+    const nx = m.px + m.dirX * m.len * Math.sin(th);
+    const top = m.py - m.len * Math.cos(th);
+    const nz = m.pz + m.dirZ * m.len * Math.sin(th);
+    m.dx = nx - m.x;
+    m.dy = top - m.top;
+    m.dz = nz - m.z;
+    m.x = nx;
+    m.z = nz;
+    m.top = top;
+    m.y = top - m.hy;
+    m.group.position.set(nx, top, nz);
+    _swingQ.setFromAxisAngle(X_AXIS, th);
+    m.pivotGroup.quaternion.copy(m.qYaw).multiply(_swingQ);
+  }
+
+  // Montón de hojas: quieto → tiembla al pisarlo → se desarma → vuelve.
+  _stepCrumble(m, dt) {
+    m.dx = m.dy = m.dz = 0;
+    const g = m.group;
+    if (m.state === 'idle') {
+      if (this.controller && this.controller.riding === m) {
+        m.state = 'shake';
+        m.t = 0;
+        this.emit('crumbleStart', m);
+      }
+    } else if (m.state === 'shake') {
+      m.t += dt;
+      const j = 0.02 + 0.06 * (m.t / m.delay);
+      g.position.set(m.x + (Math.random() - 0.5) * j * 2, m.top + (Math.random() - 0.5) * j, m.z + (Math.random() - 0.5) * j * 2);
+      g.rotation.set((Math.random() - 0.5) * j, 0, (Math.random() - 0.5) * j);
+      if (m.t >= m.delay) {
+        m.state = 'fall';
+        m.t = 0;
+        m.active = false;
+        this.emit('crumble', m);
+      }
+    } else if (m.state === 'fall') {
+      m.t += dt;
+      const k = Math.min(1, m.t / 0.45);
+      g.position.set(m.x, m.top - k * k * 1.8, m.z);
+      g.scale.setScalar(Math.max(0.001, 1 - k));
+      if (k >= 1) {
+        m.state = 'gone';
+        m.t = 0;
+        g.visible = false;
+      }
+    } else if (m.state === 'gone') {
+      m.t += dt;
+      if (m.t > 2.2 && !this._overlapsPlayer(m)) {
+        m.state = 'grow';
+        m.t = 0;
+        g.visible = true;
+        g.rotation.set(0, 0, 0);
+        g.position.set(m.x, m.top, m.z);
+      }
+    } else if (m.state === 'grow') {
+      m.t += dt;
+      const k = Math.min(1, m.t / 0.4);
+      g.scale.setScalar(Math.max(0.001, easeBack(k)));
+      if (k > 0.5) m.active = true;
+      if (k >= 1) {
+        m.state = 'idle';
+        g.scale.setScalar(1);
+      }
+    }
+  }
+
+  _overlapsPlayer(m) {
+    const c = this.controller;
+    if (!c) return false;
+    const p = c.position;
+    return Math.abs(p.x - m.x) < m.hx + 0.45 && Math.abs(p.z - m.z) < m.hz + 0.45 && p.y > m.top - 1.9 && p.y < m.top + 0.8;
   }
 
   // Ráfagas: calma → aviso → sopla (con rampa de subida y de bajada).
@@ -831,7 +1241,7 @@ export class Parkour extends Emitter {
       L.revealT += dt * 5.5;
       L.std.userData.uReveal.value = L.revealT;
       L.glow.userData.uReveal.value = L.revealT;
-      for (const m of L.movers) m.group.scale.setScalar(Math.max(0.001, easeBack(THREE.MathUtils.clamp(L.revealT - m.seq, 0, 1))));
+      for (const m of L.movers) this._moverScale(m, Math.max(0.001, easeBack(THREE.MathUtils.clamp(L.revealT - m.seq, 0, 1))));
       if (L.revealT > L.count + 1.5) {
         L.revealing = false;
         L.std.userData.uReveal.value = 1000;
