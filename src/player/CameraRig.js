@@ -41,6 +41,7 @@ export class CameraRig {
     this.reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     this.lookUp = 0.8; // mira un poco por encima del personaje: se ve más mundo adelante
+    this.sharp = 0; // 0..1: seguimiento más pegado (viaje en nube, que va rápido)
     this._time = 0;
     this._dragging = false;
     this._lastManual = -10;
@@ -173,11 +174,12 @@ export class CameraRig {
     const lead = this._motion.active && !this.reducedMotion ? 0.05 : 0;
     this._leadX = damp(this._leadX, this._motion.x * lead, 2.5, dt);
     this._leadZ = damp(this._leadZ, this._motion.z * lead, 2.5, dt);
-    this.focus.x = damp(this.focus.x, feet.x + this._leadX, 9, dt);
-    this.focus.z = damp(this.focus.z, feet.z + this._leadZ, 9, dt);
+    const sharp = this.sharp * 40;
+    this.focus.x = damp(this.focus.x, feet.x + this._leadX, 9 + sharp, dt);
+    this.focus.z = damp(this.focus.z, feet.z + this._leadZ, 9 + sharp, dt);
     // En vertical sigue más lento, salvo que el personaje se aleje mucho.
     const dy = desiredY - this.focus.y;
-    this.focus.y = damp(this.focus.y, desiredY, Math.abs(dy) > 3.5 ? 10 : 4.5, dt);
+    this.focus.y = damp(this.focus.y, desiredY, (Math.abs(dy) > 3.5 ? 10 : 4.5) + sharp, dt);
 
     this._az = damp(this._az, this.azimuth, 12, dt);
     this._el = damp(this._el, this.elevation, 12, dt);

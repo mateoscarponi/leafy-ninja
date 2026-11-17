@@ -207,6 +207,7 @@ export class Controller extends Emitter {
 
     // Integración con subpasos y colisión.
     const wasGrounded = this.grounded;
+    this._wasGrounded = wasGrounded;
     const fallSpeed = -this.velocity.y;
     this.grounded = false;
     this.riding = null;
@@ -302,6 +303,14 @@ export class Controller extends Emitter {
     const y1 = _seg.end.y;
     const cx = Math.min(maxX, Math.max(minX, x));
     const cz = Math.min(maxZ, Math.max(minZ, z));
+    // Escalón: si la caja apenas sobresale del piso (un botón), se sube
+    // caminando en vez de chocar contra el costado.
+    const step = maxY - (y0 - r);
+    if ((this.grounded || this._wasGrounded) && this.velocity.y <= 0.01 && step > 0.02 && step <= 0.36 && Math.hypot(x - cx, z - cz) < r) {
+      _seg.start.y += step;
+      _seg.end.y += step;
+      return true;
+    }
     let sy;
     let by;
     if (y1 < minY) {

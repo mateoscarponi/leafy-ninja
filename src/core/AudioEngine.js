@@ -348,6 +348,93 @@ export class AudioEngine {
     this._tone({ type: 'triangle', f0: 990, t: 0.12, dur: 0.34, gain: 0.07, send: 0.4 });
   }
 
+  // ── Árbol de las nubes ─────────────────────────────────────────────────────
+  // El tablero de madera baja colgado: golpe seco, crujido de soga y rebote.
+  boardOpen() {
+    if (!this.ready) return;
+    this._tone({ type: 'triangle', f0: 196, f1: 150, dur: 0.12, gain: 0.12 });
+    this._noise({ dur: 0.1, gain: 0.06, type: 'lowpass', f0: 900 });
+    this._noise({ t: 0.06, dur: 0.45, gain: 0.012, f0: 2600, f1: 1100, q: 6 });
+    this._tone({ type: 'triangle', f0: 247, f1: 185, t: 0.5, dur: 0.1, gain: 0.07 });
+    this._noise({ t: 0.5, dur: 0.08, gain: 0.035, type: 'lowpass', f0: 800 });
+  }
+
+  boardClose() {
+    if (!this.ready) return;
+    this._noise({ dur: 0.3, gain: 0.03, f0: 700, f1: 2200, q: 0.8 });
+    this._tone({ type: 'triangle', f0: 220, f1: 300, dur: 0.1, gain: 0.05 });
+  }
+
+  // Una nubecita baja de la copa: arpegio suave con aire.
+  cloudCall() {
+    if (!this.ready) return;
+    [784, 988, 1175, 1568].forEach((f, i) => this._tone({ type: 'sine', f0: f, t: i * 0.07, dur: 0.5, gain: 0.045, send: 0.55 }));
+    this._noise({ dur: 0.8, gain: 0.03, f0: 1800, f1: 600, q: 0.7, send: 0.3 });
+  }
+
+  // La nube se infla: un "fum" mullido.
+  cloudPuff() {
+    if (!this.ready) return;
+    this._noise({ dur: 0.35, gain: 0.09, type: 'lowpass', f0: 1400, f1: 260, q: 0.7 });
+    this._tone({ type: 'sine', f0: 140, f1: 260, dur: 0.22, gain: 0.08 });
+    this._tone({ type: 'triangle', f0: 523, f1: 784, t: 0.05, dur: 0.18, gain: 0.04, send: 0.3 });
+  }
+
+  // Subirse a la nube: un rebote blandito.
+  cloudHop() {
+    if (!this.ready) return;
+    this._tone({ type: 'sine', f0: 210, f1: 520, dur: 0.24, gain: 0.08 });
+    this._noise({ dur: 0.18, gain: 0.04, type: 'lowpass', f0: 900, f1: 300 });
+  }
+
+  // Despegue: un soplido que sube.
+  cloudLift() {
+    if (!this.ready) return;
+    this._noise({ dur: 1.1, gain: 0.07, f0: 260, f1: 2400, q: 0.8, send: 0.3 });
+    this._tone({ type: 'sine', f0: 262, f1: 523, dur: 0.6, gain: 0.05, send: 0.3 });
+  }
+
+  // Viento del vuelo: ruido continuo que sigue la velocidad (set(0..1)).
+  rideWind() {
+    if (!this.ready) return { set() {}, stop() {} };
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'bandpass';
+    filt.Q.value = 0.7;
+    filt.frequency.value = 400;
+    const g = ctx.createGain();
+    g.gain.value = 0.0001;
+    src.connect(filt).connect(g).connect(this.sfx);
+    src.start();
+    let stopped = false;
+    return {
+      set: (k) => {
+        if (stopped) return;
+        const now = ctx.currentTime;
+        filt.frequency.setTargetAtTime(300 + k * 1500, now, 0.1);
+        g.gain.setTargetAtTime(0.004 + k * 0.05, now, 0.12);
+      },
+      stop: () => {
+        if (stopped) return;
+        stopped = true;
+        const now = ctx.currentTime;
+        g.gain.cancelScheduledValues(now);
+        g.gain.setTargetAtTime(0.0001, now, 0.15);
+        src.stop(now + 0.9);
+      },
+    };
+  }
+
+  // La nube se deshace: destellos que bajan.
+  cloudPop() {
+    if (!this.ready) return;
+    [2093, 1568, 1319, 1047].forEach((f, i) => this._tone({ type: 'triangle', f0: f, t: i * 0.06, dur: 0.3, gain: 0.04, send: 0.5 }));
+    this._noise({ dur: 0.4, gain: 0.04, type: 'highpass', f0: 2600, send: 0.3 });
+  }
+
   key() {
     if (!this.ready) return;
     this._tone({ type: 'square', f0: 2200, f1: 1400, dur: 0.035, gain: 0.025 });

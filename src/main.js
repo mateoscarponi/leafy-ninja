@@ -29,6 +29,7 @@ import { createCharacter } from './player/characters.js';
 import { Controller, PHYS } from './player/Controller.js';
 import { CameraRig } from './player/CameraRig.js';
 import { Quests } from './game/Quests.js';
+import { CloudTravel } from './game/CloudTravel.js';
 import { UI } from './ui/UI.js';
 
 applyCssVars();
@@ -112,6 +113,7 @@ async function boot() {
   const screen = new WorksScreen(scene, world.screenAnchor, works, palette);
   const dust = new Particles(scene, { max: 200 });
   const sparks = new Particles(scene, { max: 240, additive: true });
+  const mist = new Particles(scene, { max: 280 }); // bolitas de nube (viaje en nube)
   const fog = { color: palette.fog, density: world.fogDensity };
   const leaves = new Leaves(scene, {
     engine,
@@ -147,11 +149,16 @@ async function boot() {
   const rig = new CameraRig(camera, canvas, collision);
   const quests = new Quests();
   const router = new Router();
+  // Viaje en nube desde el árbol de las nubes. El personaje se inclina con la
+  // nube: giro primero y después cabeceo y balanceo.
+  const travel = new CloudTravel({ collision, tree: world.travelTree });
+  hero.root.rotation.order = 'YXZ';
 
   const syncScale = () => {
     const s = (engine.height * 0.5) / Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
     dust.setScale(s);
     sparks.setScale(s);
+    mist.setScale(s);
   };
   engine.on('resize', syncScale);
   syncScale();
@@ -190,6 +197,7 @@ async function boot() {
     if (state.paused === on) return;
     state.paused = on;
     input.reset();
+    if (on) ride?.set(0); // en pausa el viento del vuelo se calla
     ui.showPause(on, audio.volume);
     audio.click();
   }
@@ -245,11 +253,15 @@ async function boot() {
       framedShot(coffeeShot, stand, coffeeAz, 0.2, 6.6, -0.38, -0.08);
     }
   }
+  const aspectFollow = () => {
+    const narrow = engine.width / engine.height < 0.9;
+    return { distance: narrow ? 12.5 : 10, elevation: narrow ? 0.5 : 0.38, lookUp: narrow ? 0.25 : 0.8 };
+  };
   const fitFollow = () => {
-    const aspect = engine.width / engine.height;
-    rig.distance = aspect < 0.9 ? 12.5 : 10;
-    rig.elevation = aspect < 0.9 ? 0.5 : 0.38;
-    rig.lookUp = aspect < 0.9 ? 0.25 : 0.8;
+    const f = aspectFollow();
+    rig.distance = f.distance;
+    rig.elevation = f.elevation;
+    rig.lookUp = f.lookUp;
   };
   fitFollow();
   updateShots();
@@ -337,6 +349,7 @@ async function boot() {
   const bannerPos = new THREE.Vector3();
   parkour.on('complete', (n, L) => {
     const N = parkour.total;
+    syncTreeBoard();
     if (n === 1) quests.complete('summit');
     if (n === N) quests.complete('zones');
     hero.express('happy', 3);
@@ -417,6 +430,150 @@ async function boot() {
     hero.express('happy', 1.4);
     sparks.emit({ position: L.lantern.head.position, count: 30, color: palette.lampWarm, intensity: 2.4, speed: 3.2, spread: 1, up: 1.5, life: 0.8, size: 0.14, drag: 2.4 });
     ui.toast(copy.zone.lantern, copy.zone.lanternText, 'info');
+    syncTreeBoard();
+  });
+
+  // ── Árbol de las nubes: tablero de viajes y viaje en nube ────────────────
+  const tree = world.travelTree;
+  const CLOUD = '#FFF1DC';
+  const _camRight = new THREE.Vector3();
+  const trailAt = new THREE.Vector3();
+  let ride = null; // viento del vuelo
+  let camSide = 1;
+  let savedDist = null;
+  let trailAcc = 0;
+  const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  const dampAngle = (a, b, k, dt) => a + wrapAngle(b - a) * (1 - Math.exp(-k * dt));
+
+  const travelZones = () =>
+    Array.from({ length: parkour.total }, (_, i) => {
+      const level = i + 1;
+      const status = parkour.zoneStatus(level);
+      const lt = parkour.levelData(level)?.lantern;
+      return { level, status, name: copy.travel.zones[i] || `${copy.travel.zoneLabel} ${level}`, flag: parkour.zoneFlag(level), lantern: status === 'current' && !!lt?.lit };
+    });
+  // El cartel del tronco muestra el mismo progreso que el tablero.
+  function syncTreeBoard() {
+    tree.setProgress({ title: copy.travel.board, zones: travelZones() });
+  }
+  syncTreeBoard();
+
+  function openBoard() {
+    if (state.mode !== 'explore' || travel.busy) return;
+    state.mode = 'board';
+    ui.hidePrompt();
+    input.reset();
+    controller.enabled = false;
+    // El personaje mira el cartel y la cámara se pone detrás de él.
+    const f = controller.feet;
+    controller.lookAtYaw = Math.atan2(tree.center.x - f.x, tree.center.z - f.z);
+    rig.azimuth = rig._az + wrapAngle(Math.atan2(f.x - tree.center.x, f.z - tree.center.z) - rig._az);
+    ui.setMode('board');
+    ui.showTravel(travelZones());
+    audio.boardOpen();
+  }
+
+  function closeBoard(toExplore = true) {
+    if (state.mode !== 'board') return;
+    ui.hideTravel();
+    audio.boardClose();
+    if (toExplore) enterExplore();
+  }
+
+  function startTravel(level) {
+    if (state.mode !== 'board' || parkour.zoneStatus(level) === 'locked') return;
+    const dest = parkour.travelTarget(level);
+    if (!dest) return;
+    ui.hideTravel();
+    audio.click();
+    state.mode = 'travel';
+    ui.setMode('travel');
+    controller.enabled = false;
+    controller.lookAtYaw = null;
+    _camRight.setFromMatrixColumn(camera.matrixWorld, 0).setY(0).normalize();
+    const ok = travel.start({ level, feet: controller.feet.clone(), yaw: controller.yaw, dest, camRight: _camRight, reduced: rig.reducedMotion });
+    if (!ok) enterExplore();
+  }
+
+  function endRide() {
+    ride?.stop();
+    ride = null;
+  }
+
+  // Cancela el viaje (por ejemplo al ir a Works): la nube se deshace donde esté.
+  function cancelTravel() {
+    if (!travel.busy) return;
+    travel.abort();
+    endRide();
+    hero.root.rotation.set(0, controller.yaw, 0);
+    if (savedDist !== null) rig.distance = savedDist;
+    savedDist = null;
+    rig.elevation = aspectFollow().elevation;
+  }
+
+  ui.on('travelGo', (level) => startTravel(level));
+  ui.on('travelClose', () => closeBoard());
+
+  travel.on('call', (at) => {
+    audio.cloudCall();
+    hero.express('surprised', 0.9);
+    mist.emit({ position: at, count: 10, color: CLOUD, speed: 1.2, life: 0.7, size: 0.4, grow: 1.2, drag: 2 });
+  });
+  travel.on('inflate', (at) => {
+    audio.cloudPuff();
+    mist.emit({ position: at, count: 22, color: CLOUD, speed: 3, ring: true, up: 0.4, life: 0.75, size: 0.65, grow: 1.5, drag: 3.2 });
+    sparks.emit({ position: at, count: 12, color: palette.accent2, intensity: 2, speed: 2.4, life: 0.5, size: 0.11, drag: 3 });
+  });
+  travel.on('hop', () => audio.jump());
+  travel.on('seat', (at) => {
+    audio.cloudHop();
+    hero.express('happy', 1.2);
+    feetPos.copy(at);
+    feetPos.y -= 0.25;
+    mist.emit({ position: feetPos, count: 14, color: CLOUD, speed: 2.2, ring: true, up: -0.2, life: 0.6, size: 0.5, grow: 1.3, drag: 3.5 });
+  });
+  travel.on('lift', (at) => {
+    audio.cloudLift();
+    ride = audio.rideWind();
+    hero.express('happy', 2.2);
+    // Las hojas del piso se arremolinan con el despegue.
+    const ground = feetPos.set(at.x, at.y - 1.0, at.z);
+    leaves.swirl(ground, 22);
+    leaves.impact(ground, 0.8);
+    dust.emit({ position: ground, count: 18, color: DUST, intensity: 0.7, speed: 3.6, ring: true, up: 0.3, life: 0.6, size: 0.4, grow: 1.6, drag: 3.5 });
+    mist.emit({ position: at, count: 18, color: CLOUD, speed: 2.4, ring: true, up: -0.6, life: 0.8, size: 0.6, grow: 1.6, drag: 2.5 });
+    // Cámara un poco más lejos, detrás y de costado (del lado donde ya estaba).
+    savedDist = rig.distance;
+    rig.distance = Math.min(16, rig.distance * 1.28);
+    rig.elevation = 0.3;
+    camSide = Math.sign(wrapAngle(rig.azimuth - (travel.heading + Math.PI))) || 1;
+  });
+  travel.on('blink', () => ui.flash());
+  travel.on('arrive', (at) => {
+    endRide();
+    audio.whoosh();
+    mist.emit({ position: at, count: 16, color: CLOUD, speed: 2.6, ring: true, up: 0.2, life: 0.7, size: 0.55, grow: 1.4, drag: 3 });
+    // Antes de bajar, la cámara gira detrás del personaje: se ve la zona.
+    rig.azimuth = rig._az + wrapAngle(travel.destYaw + Math.PI - rig._az);
+    rig.elevation = aspectFollow().elevation;
+  });
+  travel.on('dismount', () => audio.jump());
+  travel.on('landed', (dest, yaw, level) => {
+    // Vuelve el control: cae los últimos centímetros y aterriza con su polvo.
+    controller.teleport(dest, yaw);
+    controller.velocity.y = -3;
+    controller.airTime = 0.35;
+    hero.root.rotation.set(0, yaw, 0);
+    if (savedDist !== null) rig.distance = savedDist;
+    savedDist = null;
+    enterExplore();
+    hero.express('happy', 1.6);
+    ui.toast(`${copy.travel.zoneLabel} ${level} · ${copy.travel.zones[level - 1] || ''}`, copy.travel.arrived, 'info');
+  });
+  travel.on('vanish', (at) => {
+    audio.cloudPop();
+    mist.emit({ position: at, count: 26, color: CLOUD, speed: 2.6, spread: 1, up: 1.2, life: 1.0, size: 0.6, grow: 1.4, drag: 2 });
+    sparks.emit({ position: at, count: 22, color: palette.accent2, intensity: 2.2, speed: 3.2, spread: 1, up: 1.6, life: 0.8, size: 0.12, gravity: 1.5, drag: 2 });
   });
 
   ui.on('home', () => {
@@ -543,6 +700,12 @@ async function boot() {
 
   function applyRoute(route) {
     if (!state.started) return;
+    // En pleno viaje, "Explore" no cambia nada; otra sección corta el viaje.
+    if (travel.busy) {
+      if (route.name === 'explore') return;
+      cancelTravel();
+    }
+    if (state.mode === 'board') closeBoard(route.name === 'explore');
     if (route.name === 'works') enterWorks(route.id);
     else if (route.name === 'about') enterAbout();
     else if (route.name === 'coffee') enterCoffee();
@@ -569,7 +732,9 @@ async function boot() {
     ui.setSound(audio.enabled);
   });
   const interact = () => {
-    if (state.mode === 'explore' && state.activeZone) router.go(state.activeZone.route);
+    if (state.mode !== 'explore' || !state.activeZone) return;
+    if (state.activeZone.action === 'travel') openBoard();
+    else router.go(state.activeZone.route);
   };
   ui.on('interact', interact);
 
@@ -587,6 +752,22 @@ async function boot() {
     if (!state.started) return;
     if (state.paused) {
       if (code === 'Escape') setPaused(false);
+      return;
+    }
+    // Tablero de viajes: flechas para elegir, Enter/Espacio para viajar.
+    if (state.mode === 'board') {
+      if (code === 'Escape' || code === 'KeyE') closeBoard();
+      else if (code === 'ArrowLeft' || code === 'KeyA') ui.travelMove(-1, 0);
+      else if (code === 'ArrowRight' || code === 'KeyD') ui.travelMove(1, 0);
+      else if (code === 'ArrowUp' || code === 'KeyW') ui.travelMove(0, -1);
+      else if (code === 'ArrowDown' || code === 'KeyS') ui.travelMove(0, 1);
+      else if (code === 'Enter' || code === 'Space') ui.travelActivate();
+      else if (code === 'KeyM') ui.emit('sound');
+      return;
+    }
+    if (state.mode === 'travel') {
+      if (code === 'Escape') setPaused(true);
+      else if (code === 'KeyM') ui.emit('sound');
       return;
     }
     state.idle = 0;
@@ -624,19 +805,54 @@ async function boot() {
     // Las plataformas móviles van antes de la física.
     parkour.stepMovers(dt);
 
-    // Personaje.
-    controller.update(dt, input, rig._az);
+    // Personaje. En el viaje en nube lo lleva la nube (sin física).
+    let riding = travel.busy;
+    if (riding) {
+      travel.update(dt, t);
+      riding = travel.busy; // al aterrizar, el viaje ya devolvió el control
+      if (riding) {
+        const f = travel.feet;
+        controller.position.set(f.x, f.y + PHYS.radius, f.z);
+        controller.velocity.copy(travel.velocity);
+        controller.yaw = travel.yaw;
+        controller.grounded = travel.grounded;
+        controller.airTime = travel.grounded ? 0 : controller.airTime + dt;
+      }
+    } else {
+      controller.update(dt, input, rig._az);
+      if (travel.phase === 'vanish') travel.update(dt, t);
+    }
     const feet = controller.feet;
     hero.root.position.copy(feet);
-    hero.root.rotation.y = controller.yaw;
+    hero.root.rotation.set(riding ? travel.pitch : 0, controller.yaw, riding ? travel.roll : 0);
     heroState.speed = controller.horizontalSpeed;
     heroState.grounded = controller.grounded;
     heroState.vy = controller.velocity.y;
     heroState.airTime = controller.airTime;
     heroState.yaw = controller.yaw;
-    heroState.mode = state.mode === 'works' ? 'present' : state.mode === 'about' ? 'sit' : 'play';
+    heroState.mode = state.mode === 'works' ? 'present' : state.mode === 'about' || (riding && travel.seated) ? 'sit' : 'play';
     heroState.lookX = state.mode === 'explore' ? input.move.x : 0;
+    heroState.events = riding ? travel.events : controller.events;
     hero.update(dt, t, heroState);
+
+    // Estela de la nube: bolitas que quedan atrás (más cuanto más rápido va).
+    const cloud = travel.cloud;
+    if (cloud && (travel.phase === 'call' || travel.phase === 'fly')) {
+      const v = travel.cloudVel;
+      trailAcc += dt * Math.min(40, 3 + v.length() * 0.9);
+      while (trailAcc >= 1) {
+        trailAcc -= 1;
+        const s = cloud.size;
+        // Del borde de atrás y un poco abajo: así no pasan pegadas a la cámara.
+        trailAt.copy(cloud.root.position).addScaledVector(v, -0.02);
+        trailAt.x += (Math.random() - 0.5) * 1.8 * s;
+        trailAt.y += (Math.random() - 0.8) * 0.6 * s;
+        trailAt.z += (Math.random() - 0.5) * 1.8 * s;
+        mist.emit({ position: trailAt, count: 1, color: CLOUD, speed: 0.4, life: 0.45 + Math.random() * 0.35, size: 0.18 + (0.2 + Math.random() * 0.25) * s, grow: 0.5, drag: 1.6 });
+        if (Math.random() < 0.12) sparks.emit({ position: trailAt, count: 1, color: palette.accent2, intensity: 2, speed: 0.6, life: 0.5, size: 0.09, drag: 2 });
+      }
+      if (ride) ride.set(Math.min(1, travel.speed / Math.max(1, travel.maxSpeed)));
+    }
 
     // Sombra de contacto.
     const ground = controller.groundBelow(40);
@@ -678,6 +894,8 @@ async function boot() {
     // Estrellas y monedas.
     heroCenter.copy(feet);
     heroCenter.y += 0.62;
+    // Volando en la nube no se juntan estrellas ni monedas (serían gratis).
+    if (riding) heroCenter.set(0, -1e4, 0);
     const got = stars.update(dt, t, heroCenter);
     if (got) {
       audio.collect();
@@ -739,6 +957,7 @@ async function boot() {
     wisps.update(t, coffeeNear);
     dust.update(dt);
     sparks.update(dt);
+    mist.update(dt);
     banner.update(dt, t, camera);
 
     leafCtx.feet = feet;
@@ -755,6 +974,13 @@ async function boot() {
       rig.setShot(introShot);
     }
     rig.setMotion(controller.velocity, controller.grounded, state.mode === 'explore' && state.started);
+    // En vuelo la cámara se pega a la nube y se ubica detrás, un poco de costado
+    // (salvo que el jugador la esté girando a mano).
+    if (riding && (travel.phase === 'lift' || travel.phase === 'fly')) {
+      rig.sharp = Math.min(1, rig.sharp + dt * 2.5);
+      const manual = rig._dragging || rig._time - rig._lastManual < 2.5;
+      if (!manual) rig.azimuth = dampAngle(rig.azimuth, travel.heading + Math.PI + camSide * 0.5, 1.4, dt);
+    } else if (rig.sharp > 0) rig.sharp = Math.max(0, rig.sharp - dt * 1.2);
     rig.update(dt, feet);
   });
 
@@ -789,7 +1015,13 @@ async function boot() {
 
   // Utilidades de depuración (solo en desarrollo; no entran en la build).
   if (import.meta.env.DEV) {
-    window.__mateo = { engine, world, controller, rig, hero, stars, quests, audio, input, router, ui, parkour, leaves, collision, banner, state, respawn, lanternsFx };
+    window.__mateo = { engine, world, controller, rig, hero, stars, quests, audio, input, router, ui, parkour, leaves, collision, banner, state, respawn, lanternsFx, travel, tree, openBoard, closeBoard };
+    // Viaje directo a una zona (sin abrir el tablero): __travel(3)
+    window.__travel = (level) => {
+      state.mode = 'board';
+      startTravel(level);
+      return { phase: travel.phase, path: travel.pts?.length, total: +travel.total?.toFixed(1), T: +travel.T?.toFixed(2) };
+    };
     let clock = performance.now();
     // Avanza N frames de 1/60 s simulando teclas: __sim(60, { hold: ['ArrowUp'] })
     window.__sim = (frames, { hold = [], press = [], release = [] } = {}) => {

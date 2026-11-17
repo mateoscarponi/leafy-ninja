@@ -41,7 +41,7 @@ export class LanternsFX {
       const l = (Math.random() * 2 - 1) * 28;
       const y = a.top - 8 + Math.random() * 34;
       // Fuera del camino: que no tapen saltos ni la cámara.
-      if (Math.abs(l) < 6 && s > -2 && s < len + 4 && y > a.top - 4 && y < g.top + 6) continue;
+      if (Math.abs(l) < 11 && s > -2 && s < len + 4 && y > a.top - 4 && y < g.top + 6) continue;
       this.items.push(this._item(a.x + D[0] * s + N[0] * l, y, a.z + D[1] * s + N[1] * l, false));
     }
     for (let i = 0; i < EXTRA; i++) {

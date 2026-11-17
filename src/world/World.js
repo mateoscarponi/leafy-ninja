@@ -7,6 +7,7 @@ import { KEYS, KEY_SIZE } from './Keycaps.js';
 import { voxelTree, voxelRock } from './Voxels.js';
 import { buildGreatOak } from './GreatOak.js';
 import { CoffeeStand } from './CoffeeStand.js';
+import { buildTravelTree } from './TravelTree.js';
 
 const TAU = Math.PI * 2;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -696,6 +697,8 @@ export class World {
     this.lamp(2.0, -35.6);
     this.tree(-6.6, -33.4 + 7.6, { kind: 'oak', set: 'copper', seed: 91 });
     this.rock(6.8, -28.2 + 6.4, 0.8);
+    // Árbol de las nubes: el tablero de viajes a las zonas conquistadas.
+    this.travelTree = buildTravelTree(this);
 
     this.stars.push({ id: 'plat-a', x: 6.2, y: 2.1, z: -26.4 });
     this.stars.push({ id: 'gap', x: 9.6, y: 5.6, z: -34.6 });
@@ -888,5 +891,6 @@ export class World {
 
     if (this.neon) this.neon.position.y = 16.5 + Math.sin(t * 0.7) * 0.2;
     this.coffee.update(dt, t);
+    this.travelTree.update(dt, t);
   }
 }
