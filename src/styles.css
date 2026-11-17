@@ -1127,6 +1127,9 @@ body[data-mode='coffee'] .support-panel {
   position: absolute;
   inset: 0;
   z-index: 30;
+  /* #ui no recibe el mouse salvo botones y paneles: la pausa entera sí
+     (la barra de volumen y el fondo, que al tocarlo cierra el menú). */
+  pointer-events: auto;
   display: grid;
   place-items: center;
   background: rgba(20, 14, 10, 0.28);
@@ -1193,26 +1196,45 @@ body[data-mode='coffee'] .support-panel {
   gap: 10px;
   padding: 0 4px;
 }
+/* El control mide 22 px de alto (fácil de agarrar) y la pista fina se dibuja
+   adentro: si el control midiera 4 px, la perilla quedaría afuera de su caja
+   y el mouse no la tomaría. */
 .pause-slider {
   --fill: 70%;
   flex: 1;
-  height: 4px;
+  height: 22px;
   margin: 0;
-  border-radius: 4px;
-  background: linear-gradient(to right, var(--accent) var(--fill), rgba(255, 255, 255, 0.14) var(--fill));
+  background: transparent;
   appearance: none;
   -webkit-appearance: none;
   cursor: pointer;
+  touch-action: none;
+}
+.pause-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--accent) var(--fill), rgba(255, 255, 255, 0.14) var(--fill));
 }
 .pause-slider::-webkit-slider-thumb {
   width: 14px;
   height: 14px;
+  margin-top: -5px;
   border: 0;
   border-radius: 50%;
   background: var(--accent-2);
   box-shadow: 0 0 10px rgba(240, 198, 116, 0.55);
   -webkit-appearance: none;
   appearance: none;
+}
+.pause-slider::-moz-range-track {
+  height: 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.pause-slider::-moz-range-progress {
+  height: 4px;
+  border-radius: 4px;
+  background: var(--accent);
 }
 .pause-slider::-moz-range-thumb {
   width: 14px;
