@@ -1132,7 +1132,12 @@ export class Parkour extends Emitter {
     const w = cfg.w || 1;
     if (!this._tileTemplate) {
       const sb = new StaticBuilder();
-      sb.add(rbox(0.86, 0.1, 0.86, 0.03), { color: LANTERN.pale, intensity: 1.3, layer: 'glow', matrix: mat4([0, -0.05, 0]) });
+      // Tapa apenas encendida (sin bloom) y un filete fino que sí brilla: se
+      // lee como luz sin encandilar (la tapa entera a 1.3 era un bloque de luz).
+      sb.add(rbox(0.86, 0.1, 0.86, 0.03), { color: LANTERN.pale, intensity: 1.0, layer: 'glow', matrix: mat4([0, -0.05, 0]) });
+      for (const [px, pz, bw, d] of [[0, -0.36, 0.7, 0.03], [0, 0.36, 0.7, 0.03], [-0.36, 0, 0.03, 0.7], [0.36, 0, 0.03, 0.7]]) {
+        sb.add(new THREE.BoxGeometry(bw, 0.012, d), { color: LANTERN.pale, intensity: 1.22, layer: 'glow', matrix: mat4([px, 0.004, pz]) });
+      }
       for (const [px, pz, bw, d] of [[0, -0.45, 0.94, 0.06], [0, 0.45, 0.94, 0.06], [-0.45, 0, 0.06, 0.94], [0.45, 0, 0.06, 0.94]]) {
         sb.add(new THREE.BoxGeometry(bw, 0.12, d), { color: LANTERN.woodDark, matrix: mat4([px, -0.05, pz]) });
       }

@@ -147,6 +147,7 @@ export class UI extends Emitter {
     });
     this.flashEl = $('.flash');
     this._buildTravel(copy.travel);
+    this._buildNick();
   }
 
   setMode(mode) {
@@ -293,6 +294,42 @@ export class UI extends Emitter {
   }
 
   // ── Árbol de viajes: tablero de madera con las zonas ───────────────────────
+  // Apodo del jugador (multijugador). Aparece cuando hay conexión.
+  _buildNick() {
+    const form = document.querySelector('.nick');
+    if (!form) return;
+    const input = form.querySelector('.nick-input');
+    this.nickForm = form;
+    this.nickInput = input;
+    this.nickName = '';
+    const commit = () => {
+      const v = input.value.replace(/\s+/g, ' ').trim();
+      if ([...v].length >= 2 && v !== this.nickName) this.emit('nick', v);
+      else input.value = this.nickName;
+    };
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      commit();
+      input.blur();
+    });
+    input.addEventListener('blur', commit);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        input.value = this.nickName;
+        input.blur();
+      }
+      e.stopPropagation();
+    });
+  }
+
+  setNick({ name, color }) {
+    if (!this.nickForm) return;
+    this.nickName = name;
+    if (document.activeElement !== this.nickInput) this.nickInput.value = name;
+    this.nickForm.style.setProperty('--nick', color);
+    this.nickForm.hidden = false;
+  }
+
   _buildTravel(t) {
     const $ = this.$;
     this.travelCopy = t;

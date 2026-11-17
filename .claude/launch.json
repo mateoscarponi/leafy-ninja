@@ -2,6 +2,7 @@
   "version": "0.0.1",
   "configurations": [
     { "name": "mateo-dev", "runtimeExecutable": "node", "runtimeArgs": ["node_modules/vite/bin/vite.js"], "port": 4176 },
-    { "name": "mateo-dev-build", "runtimeExecutable": "node", "runtimeArgs": ["node_modules/vite/bin/vite.js", "preview"], "port": 4177 }
+    { "name": "mateo-dev-build", "runtimeExecutable": "node", "runtimeArgs": ["node_modules/vite/bin/vite.js", "preview"], "port": 4177 },
+    { "name": "mateo-mp-server", "runtimeExecutable": "node", "runtimeArgs": ["node_modules/wrangler/bin/wrangler.js", "dev", "--config", "server/wrangler.toml", "--ip", "0.0.0.0", "--port", "8787"], "port": 8787, "env": { "WRANGLER_SEND_METRICS": "false" } }
   ]
 }
