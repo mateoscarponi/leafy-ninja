@@ -31,6 +31,7 @@ import { CameraRig } from './player/CameraRig.js';
 import { Quests } from './game/Quests.js';
 import { CloudTravel } from './game/CloudTravel.js';
 import { UI } from './ui/UI.js';
+import { Multiplayer, multiplayerUrl } from './net/Multiplayer.js';
 
 applyCssVars();
 const isTouch = window.matchMedia('(pointer: coarse)').matches;
@@ -153,6 +154,10 @@ async function boot() {
   // nube: giro primero y después cabeceo y balanceo.
   const travel = new CloudTravel({ collision, tree: world.travelTree });
   hero.root.rotation.order = 'YXZ';
+  // Otros jugadores en tiempo real (si hay servidor; si no, se juega solo).
+  const mp = new Multiplayer({ scene, palette, url: multiplayerUrl(), hero });
+  mp.onMe = (me) => ui.setNick(me);
+  ui.on('nick', (name) => mp.setNick(name));
 
   const syncScale = () => {
     const s = (engine.height * 0.5) / Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
@@ -820,6 +825,7 @@ async function boot() {
       }
     } else {
       controller.update(dt, input, rig._az);
+      mp.separate(controller.position, dt);
       if (travel.phase === 'vanish') travel.update(dt, t);
     }
     const feet = controller.feet;
@@ -834,6 +840,19 @@ async function boot() {
     heroState.lookX = state.mode === 'explore' ? input.move.x : 0;
     heroState.events = riding ? travel.events : controller.events;
     hero.update(dt, t, heroState);
+    mp.noteEvents(heroState.events);
+    mp.update(dt, t, {
+      feet,
+      velocity: controller.velocity,
+      yaw: controller.yaw,
+      pitch: riding ? travel.pitch : 0,
+      roll: riding ? travel.roll : 0,
+      grounded: controller.grounded,
+      airTime: controller.airTime,
+      mode: heroState.mode,
+      level: parkour.courseLevel,
+      hidden: !state.started || ['works', 'about', 'coffee'].includes(state.mode),
+    });
 
     // Estela de la nube: bolitas que quedan atrás (más cuanto más rápido va).
     const cloud = travel.cloud;
@@ -1010,12 +1029,13 @@ async function boot() {
   hero.startWave(2.0);
   ui.setMode('explore');
   showTutorial();
+  mp.connect();
   const initial = router.current;
   if (initial.name !== 'explore') setTimeout(() => applyRoute(initial), 400);
 
   // Utilidades de depuración (solo en desarrollo; no entran en la build).
   if (import.meta.env.DEV) {
-    window.__mateo = { engine, world, controller, rig, hero, stars, quests, audio, input, router, ui, parkour, leaves, collision, banner, state, respawn, lanternsFx, travel, tree, openBoard, closeBoard };
+    window.__mateo = { engine, world, controller, rig, hero, stars, quests, audio, input, router, ui, parkour, leaves, collision, banner, state, respawn, lanternsFx, travel, tree, openBoard, closeBoard, mp };
     // Viaje directo a una zona (sin abrir el tablero): __travel(3)
     window.__travel = (level) => {
       state.mode = 'board';

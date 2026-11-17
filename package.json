@@ -7,7 +7,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "server": "wrangler dev --config server/wrangler.toml --ip 0.0.0.0 --port 8787"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.0",
@@ -18,6 +19,11 @@
     "three-mesh-bvh": "0.9.16"
   },
   "devDependencies": {
-    "vite": "8.3.4"
+    "vite": "8.3.4",
+    "wrangler": "4.164.0"
+  },
+  "allowScripts": {
+    "workerd@1.20261117.1": true,
+    "esbuild@0.28.2": true
   }
 }
