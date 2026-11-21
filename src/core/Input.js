@@ -99,16 +99,25 @@ export class Input extends Emitter {
         dy = (dy / len) * max;
       }
       knob.style.transform = `translate(${dx}px, ${dy}px)`;
-      const mag = Math.min(1, len / max);
-      const n = len > 0 ? 1 / len : 0;
-      this.touch.x = dx * n * (mag < 0.15 ? 0 : mag);
-      this.touch.y = dy * n * (mag < 0.15 ? 0 : mag);
+      // Zona muerta en el centro y carrera completa desde el 85 % del aro:
+      // con el dedo en el borde o más afuera, el personaje corre.
+      const raw = len / max;
+      const mag = raw < 0.15 ? 0 : Math.min(1, (raw - 0.15) / 0.7);
+      // Dirección con el vector ya recortado al aro (dividir por el largo
+      // original achicaba el valor cuanto más lejos iba el dedo).
+      const n = len > 0 ? 1 / Math.min(len, max) : 0;
+      this.touch.x = dx * n * mag;
+      this.touch.y = dy * n * mag;
     };
 
     stick.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       pid = e.pointerId;
-      stick.setPointerCapture(pid);
+      try {
+        stick.setPointerCapture(pid);
+      } catch {
+        /* sin captura igual se sigue el dedo desde window */
+      }
       const r = stick.getBoundingClientRect();
       cx = r.left + r.width / 2;
       cy = r.top + r.height / 2;
@@ -116,9 +125,16 @@ export class Input extends Emitter {
       set(e.clientX, e.clientY);
       this.emit('touchmove');
     });
-    stick.addEventListener('pointermove', (e) => {
-      if (e.pointerId === pid) set(e.clientX, e.clientY);
-    });
+    // El dedo se sigue en toda la pantalla: si sale del aro, el joystick queda
+    // a fondo en esa dirección (antes dejaba de recibir el movimiento y el
+    // personaje pasaba a caminar).
+    window.addEventListener(
+      'pointermove',
+      (e) => {
+        if (e.pointerId === pid) set(e.clientX, e.clientY);
+      },
+      { passive: true },
+    );
     const end = (e) => {
       if (e.pointerId !== pid) return;
       pid = null;
@@ -126,8 +142,8 @@ export class Input extends Emitter {
       this.touch.x = this.touch.y = 0;
       knob.style.transform = '';
     };
-    stick.addEventListener('pointerup', end);
-    stick.addEventListener('pointercancel', end);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
 
     jump.addEventListener('pointerdown', (e) => {
       e.preventDefault();
