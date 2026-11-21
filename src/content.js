@@ -137,7 +137,7 @@ export const copy = {
     'Nice! Now explore — climb the tower straight ahead',
   ],
   tutorialTouch: [
-    'Drag the joystick to move',
+    'Drag on the left side to move',
     'Tap Jump to jump',
     'Tap Jump in the air: you can jump up to 3 times',
     'Nice! Now explore — climb the tower straight ahead',

@@ -111,6 +111,8 @@ export class UI extends Emitter {
     this.pauseSlider = $('.pause-slider');
     this.pauseValue = $('.pause-value');
     this.pauseResume.addEventListener('click', () => this.emit('resume'));
+    // En pantallas táctiles no hay Esc: un botón junto al título abre el menú.
+    $('.menu-btn').addEventListener('click', () => this.emit('menu'));
     this.pauseNow = $('.pause-now');
     $('.pause-next').addEventListener('click', () => this.emit('next'));
     $('.pause-prev').addEventListener('click', () => this.emit('prev'));

@@ -142,6 +142,44 @@ body.started #ui {
     0 0 22px rgba(255, 220, 150, 0.75),
     0 0 52px rgba(255, 200, 115, 0.45);
 }
+.brand-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+/* Botón "Menu" junto al título: solo en celulares y tablets (no hay Esc). */
+.menu-btn {
+  display: none;
+  flex: none;
+  padding: 6px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(30, 22, 18, 0.5);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 0.25s var(--ease),
+    transform 0.2s var(--ease);
+}
+body.is-touch .menu-btn {
+  display: inline-flex;
+}
+.menu-btn:active {
+  transform: scale(0.94);
+  background: color-mix(in srgb, var(--accent) 35%, rgba(30, 22, 18, 0.5));
+}
+.menu-btn:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 2px;
+}
 .role {
   margin: 10px 0 0;
   display: grid;
@@ -1737,16 +1775,54 @@ body.is-touch .controls {
 body.is-touch:not([data-mode='explore']) .touch {
   display: none;
 }
+/* Zona del joystick flotante: abajo a la izquierda. Apoyar el dedo en
+   cualquier punto de acá trae el joystick a ese lugar. */
+.joy-zone {
+  display: none;
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: min(50vw, 460px);
+  height: min(58vh, 540px);
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  /* iOS: mantener el dedo apoyado no abre la lupa ni el menú de copiar. */
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+body.is-touch[data-mode='explore'] .joy-zone {
+  display: block;
+  pointer-events: auto;
+}
+/* En táctil la caja del tutorial cae sobre la zona del joystick: deja pasar
+   el dedo (solo el botón Skip lo recibe). */
+body.is-touch .tutorial {
+  pointer-events: none;
+}
+/* El aro es solo visual (la zona recibe el dedo). En reposo queda un poco
+   separado del borde y semitransparente; al tocar aparece bajo el dedo. */
 .joystick {
   position: absolute;
-  left: calc(var(--gutter) + 6px);
-  bottom: calc(var(--gutter) + 6px);
+  left: calc(var(--gutter) + 18px + env(safe-area-inset-left, 0px));
+  bottom: calc(var(--gutter) + 22px + env(safe-area-inset-bottom, 0px));
   width: 124px;
   height: 124px;
   border-radius: 50%;
   background: rgba(30, 22, 18, 0.45);
   border: 1px solid rgba(255, 255, 255, 0.14);
   touch-action: none;
+  opacity: 0.55;
+  transition:
+    transform 0.18s var(--ease),
+    opacity 0.25s var(--ease);
+}
+#ui .touch > .joystick {
+  pointer-events: none;
+}
+.joystick.active {
+  opacity: 1;
+  transition: opacity 0.12s var(--ease);
 }
 .joystick-knob {
   position: absolute;

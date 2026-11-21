@@ -217,6 +217,10 @@ async function boot() {
     audio.click();
   }
   ui.on('resume', () => setPaused(false));
+  // Botón "Menu" (solo táctil): abre el mismo menú que Esc.
+  ui.on('menu', () => {
+    if (state.started) setPaused(!state.paused);
+  });
   ui.on('volume', (v) => audio.setMusicVolume(v));
   // Anterior / siguiente: con sala, cambia el tema para todos; sin sala, solo acá.
   const stepMusic = (dir) => {

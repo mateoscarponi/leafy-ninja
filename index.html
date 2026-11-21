@@ -14,8 +14,14 @@
     <div class="flash" aria-hidden="true"></div>
 
     <div id="ui">
+      <!-- Zona del joystick flotante (táctil). Va primero para que cualquier
+           botón que caiga encima siga respondiendo. -->
+      <div class="joy-zone" aria-hidden="true"></div>
       <header class="brand" data-ui>
-        <a class="logo" href="/" data-route="/" aria-label="Home"><span class="logo-name"></span></a>
+        <div class="brand-top">
+          <a class="logo" href="/" data-route="/" aria-label="Home"><span class="logo-name"></span></a>
+          <button type="button" class="menu-btn" aria-label="Open menu">Menu</button>
+        </div>
         <p class="role"></p>
         <p class="online" hidden aria-live="polite"><span class="online-dot" aria-hidden="true"></span><span class="online-value"></span></p>
       </header>
