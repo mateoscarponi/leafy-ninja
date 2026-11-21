@@ -34,7 +34,8 @@ export function multiplayerUrl() {
   const env = import.meta.env.VITE_MP_URL;
   if (env) return env;
   if (import.meta.env.DEV) return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.hostname}:8787/room/${q.get('room') || 'main'}`;
-  return null;
+  // En producción, la sala vive en el mismo Worker que sirve el juego.
+  return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/room/${q.get('room') || 'main'}`;
 }
 
 export function nameTag(name, color) {

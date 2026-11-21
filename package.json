@@ -1,13 +1,15 @@
 {
-  "name": "mateo-dev-portfolio",
+  "name": "leafy-ninja",
   "private": true,
   "version": "1.0.0",
-  "description": "Portfolio interactivo de mateo.dev: mundo 3D jugable con three.js",
+  "description": "Leafy Ninja: portfolio interactivo: mundo 3D jugable con three.js",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "dev:cf": "vite build && wrangler dev",
+    "deploy": "vite build && wrangler deploy",
     "server": "wrangler dev --config server/wrangler.toml --ip 0.0.0.0 --port 8787"
   },
   "dependencies": {
@@ -20,10 +22,6 @@
   },
   "devDependencies": {
     "vite": "8.3.4",
-    "wrangler": "4.164.0"
-  },
-  "allowScripts": {
-    "workerd@1.20261117.1": true,
-    "esbuild@0.28.2": true
+    "wrangler": "^4.166.0"
   }
 }

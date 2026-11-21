@@ -15,7 +15,6 @@ import { World, LAYOUT } from './world/World.js';
 import { Parkour } from './world/Parkour.js';
 import { Sky } from './world/Sky.js';
 import { Keycaps } from './world/Keycaps.js';
-import { Collectibles } from './world/Collectibles.js';
 import { Zones } from './world/Zones.js';
 import { WorksScreen } from './world/WorksScreen.js';
 import { blobTexture } from './world/textures.js';
@@ -109,7 +108,6 @@ async function boot() {
 
   const sky = new Sky(engine, palette, world.fireflyAreas);
   const keycaps = new Keycaps(scene, input, palette, audio);
-  const stars = new Collectibles(scene, world.stars, palette);
   const zones = new Zones(scene, world.zones);
   const screen = new WorksScreen(scene, world.screenAnchor, works, palette);
   const dust = new Particles(scene, { max: 200 });
@@ -157,6 +155,7 @@ async function boot() {
   // Otros jugadores en tiempo real (si hay servidor; si no, se juega solo).
   const mp = new Multiplayer({ scene, palette, url: multiplayerUrl(), hero });
   mp.onMe = (me) => ui.setNick(me);
+  mp.onChange = (n) => ui.setOnline(n + 1);
   ui.on('nick', (name) => mp.setNick(name));
 
   const syncScale = () => {
@@ -190,7 +189,6 @@ async function boot() {
 
   controller.teleport(world.spots.spawn, Math.PI);
   hero.root.position.copy(controller.feet);
-  ui.setStars(stars.count, stars.total);
   ui.setCoins(parkour.coinCount, parkour.coinsTotal);
   ui.setSound(audio.enabled);
   // Temas de música: orden aleatorio en cada visita; el nombre va bajo el vinilo.
@@ -873,6 +871,7 @@ async function boot() {
       if (ride) ride.set(Math.min(1, travel.speed / Math.max(1, travel.maxSpeed)));
     }
 
+
     // Sombra de contacto.
     const ground = controller.groundBelow(40);
     let height = 99;
@@ -910,22 +909,9 @@ async function boot() {
       }
     }
 
-    // Estrellas y monedas.
+    // Monedas.
     heroCenter.copy(feet);
     heroCenter.y += 0.62;
-    // Volando en la nube no se juntan estrellas ni monedas (serían gratis).
-    if (riding) heroCenter.set(0, -1e4, 0);
-    const got = stars.update(dt, t, heroCenter);
-    if (got) {
-      audio.collect();
-      hero.express('love', 1.2);
-      sparks.emit({ position: got.group.position, count: 30, color: palette.accent2, intensity: 2.4, speed: 4, life: 0.7, size: 0.16, drag: 2.5 });
-      ui.setStars(stars.count, stars.total);
-      if (stars.count >= stars.total) {
-        ui.toast(copy.starsAll, `★ ${stars.total}/${stars.total}`, 'star');
-        quests.complete('stars');
-      }
-    }
     const coin = parkour.update(dt, t, feet, controller.grounded, heroCenter);
     if (coin) {
       audio.coin();
@@ -1035,7 +1021,7 @@ async function boot() {
 
   // Utilidades de depuración (solo en desarrollo; no entran en la build).
   if (import.meta.env.DEV) {
-    window.__mateo = { engine, world, controller, rig, hero, stars, quests, audio, input, router, ui, parkour, leaves, collision, banner, state, respawn, lanternsFx, travel, tree, openBoard, closeBoard, mp };
+    window.__mateo = { engine, world, controller, rig, hero, quests, audio, input, router, ui, parkour, leaves, collision, banner, state, respawn, lanternsFx, travel, tree, openBoard, closeBoard, mp };
     // Viaje directo a una zona (sin abrir el tablero): __travel(3)
     window.__travel = (level) => {
       state.mode = 'board';

@@ -37,7 +37,6 @@ export class World {
     this.pads = [];
     this.fireflyAreas = [];
     this.zones = [];
-    this.stars = [];
     this.leafSources = []; // copas de los árboles: de ahí caen las hojas
     this.litter = []; // lugares donde quedan hojas en el piso
     this.wisps = []; // vapor y humo: {x, y, z, w, h, color, strength}
@@ -460,10 +459,6 @@ export class World {
     this.zones.push({ id: 'works', route: '/works', x: zx, z: zz, radius: 2.0, color: p.glow });
     this.avoid.push({ x: zx, z: zz, r: 2.4 });
 
-    const [s1x, , s1z] = L(-6.4, 0, 0.2);
-    const [s2x, , s2z] = L(-6.4, 0, -2.6);
-    this.stars.push({ id: 'works-air', x: s1x, y: 3.1, z: s1z });
-    this.stars.push({ id: 'pedestal', x: s2x, y: 2.3, z: s2z });
   }
 
   _cottage(hx, hz, rot) {
@@ -665,8 +660,6 @@ export class World {
     this.zones.push({ id: 'about', route: '/about', x: 25.8, z: -0.6, radius: 2.0, color: p.glowRust });
     this.avoid.push({ x: 25.8, z: -0.6, r: 2.4 });
 
-    this.stars.push({ id: 'canopy', x: tx, y: canopyTop + 0.72, z: tz });
-    this.stars.push({ id: 'roof', ...this._v(hm(0, 5.45, 0)) });
   }
 
   // La isla de juego: el recorrido de plataformas lo arma Parkour.js.
@@ -700,11 +693,6 @@ export class World {
     // Árbol de las nubes: el tablero de viajes a las zonas conquistadas.
     this.travelTree = buildTravelTree(this);
 
-    this.stars.push({ id: 'plat-a', x: 6.2, y: 2.1, z: -26.4 });
-    this.stars.push({ id: 'gap', x: 9.6, y: 5.6, z: -34.6 });
-    this.stars.push({ id: 'plat-d', x: 2.6, y: 7.1, z: -40.6 });
-    this.stars.push({ id: 'summit', x: -4.2, y: 10.7, z: -36.4 });
-    this.stars.push({ id: 'bounce', x: bx, y: 8.4, z: bz });
   }
 
   _bridges() {
@@ -712,8 +700,6 @@ export class World {
     this.bridge(new THREE.Vector2(10.4, 0), new THREE.Vector2(24.1, 0));
     this.bridge(new THREE.Vector2(-10.4, 0), new THREE.Vector2(-22.9, 0));
 
-    this.stars.push({ id: 'keys', x: 2.9, y: 2.3, z: -3.6 });
-    this.stars.push({ id: 'bridge', x: 17.2, y: 2.4, z: 0 });
   }
 
   bridge(a, c, width = 3.2) {

@@ -1,0 +1,24 @@
+{
+  // Leafy Ninja en Cloudflare Workers: sitio estático + sala multijugador.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "leafy-ninja",
+  "main": "worker/index.js",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/room/*"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "ROOM", "class_name": "Room" }]
+  },
+  // Durable Objects con SQLite: los que entran en el plan gratuito.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "workers_dev": true,
+  "routes": [
+    { "pattern": "leafyninja.com", "custom_domain": true },
+    { "pattern": "www.leafyninja.com", "custom_domain": true }
+  ],
+  "observability": { "enabled": true }
+}

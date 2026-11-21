@@ -1,4 +1,4 @@
-# mateo.dev: portfolio interactivo
+# Leafy Ninja: portfolio interactivo
 
 Un mundo 3D chiquito y jugable: islas flotantes en un atardecer de otoño con la paleta de Built by Oak, un **mini ninja** que se maneja con **WASD o flechas**, **hasta tres saltos con Space**, un **parkour por zonas** con banderas y monedas, una galería **Works** con pantalla gigante, una sección **About** en una casita y un **puesto de café** para recibir donaciones.
 Escrito de cero: personaje, mapa, paleta, sonidos y código son originales, y no hay assets descargados.
@@ -23,6 +23,17 @@ npm run preview
 
 La build queda en `dist/` y se sirve en <http://localhost:4177>.
 Las rutas `/works`, `/about` y `/coffee` necesitan que el hosting devuelva `index.html` para cualquier ruta (fallback de SPA).
+
+## Multijugador y deploy (Cloudflare)
+
+El sitio corre en Cloudflare Workers (plan gratuito): el Worker (`worker/index.js`) sirve la build de `dist/` y abre `/ws`, una sala compartida hecha con un Durable Object. Cada visitante manda su posición unas 8 veces por segundo mientras se mueve y ve a los demás ninjas en tiempo real; arriba a la izquierda aparece cuántos hay online.
+
+```bash
+npm run dev:cf   # build + servidor local de Cloudflare en http://localhost:8787 (con multijugador)
+npm run deploy   # build + publicar en Cloudflare (necesita estar logueado: npx wrangler login)
+```
+
+Con `npm run dev` el juego anda igual, pero sin otros jugadores.
 
 ## Controles
 
@@ -53,7 +64,7 @@ La cámara también gira sola, muy despacio, hacia atrás del personaje cuando c
 | El mini ninja | `src/player/Ninja.js` (cuerpo y animación) y `NinjaFace.js` (expresiones) |
 | La física y el "game feel" (velocidad, alturas de salto, coyote time) | `PHYS` en `src/player/Controller.js` |
 | Las hojas (cantidades, viento, tiempo en el piso) | `src/fx/Leaves.js` |
-| El mapa (islas, casa, estrellas, decoración) | `src/world/World.js` |
+| El mapa (islas, casa, decoración) | `src/world/World.js` |
 | Los árboles de bloques | `src/world/Voxels.js` |
 | El puesto de café | `src/world/CoffeeStand.js` |
 
@@ -81,14 +92,14 @@ src/
 ├── theme.js           ← TU PALETA
 ├── styles.css         ← interfaz
 ├── core/              ← motor, input, audio sintetizado, router, colisiones
-├── world/             ← mapa, parkour, vóxeles, café, cielo, teclas 3D, estrellas, zonas, pantalla
+├── world/             ← mapa, parkour, vóxeles, café, cielo, teclas 3D, zonas, pantalla
 ├── player/            ← personajes (ninja, robot), controlador físico y cámara
 ├── fx/                ← partículas, hojas, vapor y texto 3D de bloques
 ├── game/Quests.js     ← logros guardados en localStorage
 └── ui/UI.js           ← capa DOM
 ```
 
-El progreso (estrellas, quests, zonas, monedas, tutorial y sonido) se guarda en `localStorage` con claves `mateo.*`. Para empezar de cero, borralas desde las DevTools.
+El progreso (quests, zonas, monedas, tutorial y sonido) se guarda en `localStorage` con claves `mateo.*`. Para empezar de cero, borralas desde las DevTools.
 
 ## Licencias
 

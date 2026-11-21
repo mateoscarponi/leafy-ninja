@@ -237,34 +237,35 @@ body.started #ui {
 .round-btn:focus-visible,
 .works-item:focus-visible,
 .sound-toggle:focus-visible,
+.online {
+  margin: 10px 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink);
+  text-shadow: 0 1px 6px rgba(30, 22, 18, 0.7);
+}
+.online[hidden] {
+  display: none;
+}
+.online-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #8fd98a;
+  box-shadow: 0 0 8px #8fd98a;
+}
 .logo:focus-visible,
 .prompt:focus-visible {
   outline: 2px solid var(--accent-2);
   outline-offset: 3px;
 }
 
-.stars-counter {
-  position: absolute;
-  top: calc(var(--gutter) + 22px);
-  right: var(--gutter);
-  padding: 8px 14px;
-  border-radius: 999px;
-  background: rgba(30, 22, 18, 0.55);
-  border: 1px solid rgba(240, 198, 116, 0.25);
-  font-family: var(--mono);
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--accent-2);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-}
-.stars-counter.bump {
-  animation: bump 0.5s var(--ease);
-}
-.star-glyph {
-  display: inline-block;
-  text-shadow: 0 0 12px rgba(240, 198, 116, 0.8);
-}
 @keyframes bump {
   30% {
     transform: scale(1.18);
@@ -351,7 +352,7 @@ body.hide-stats .hud-stats {
 
 .coins-counter {
   position: absolute;
-  top: calc(var(--gutter) + 62px);
+  top: calc(var(--gutter) + 22px);
   right: var(--gutter);
   display: flex;
   align-items: center;
@@ -393,7 +394,7 @@ body.hide-stats .hud-stats {
 }
 .home-btn {
   position: absolute;
-  top: calc(var(--gutter) + 104px);
+  top: calc(var(--gutter) + 64px);
   right: var(--gutter);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 999px;
@@ -1799,8 +1800,7 @@ body.is-touch:not([data-mode='explore']) .touch {
 }
 
 /* Visibilidad por modo */
-body:not([data-mode='explore']) .controls,
-body:not([data-mode='explore']) .stars-counter {
+body:not([data-mode='explore']) .controls {
   opacity: 0;
   visibility: hidden;
 }
@@ -2039,10 +2039,6 @@ body:not([data-mode='explore']) .stars-counter {
   .hud-stats {
     display: none;
   }
-  .stars-counter {
-    top: calc(var(--gutter) - 4px);
-    padding: 6px 12px;
-  }
   .toasts {
     top: calc(var(--gutter) + 166px);
     left: var(--gutter);
@@ -2094,11 +2090,11 @@ body:not([data-mode='explore']) .stars-counter {
     transform: translateY(30px);
   }
   .coins-counter {
-    top: calc(var(--gutter) + 92px);
+    top: calc(var(--gutter) - 4px);
     padding: 6px 12px;
   }
   .home-btn {
-    top: calc(var(--gutter) + 128px);
+    top: calc(var(--gutter) + 32px);
   }
   .tutorial {
     left: var(--gutter);

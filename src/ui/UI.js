@@ -35,7 +35,7 @@ export class UI extends Emitter {
     this.isTouch = isTouch;
     document.body.classList.toggle('is-touch', isTouch);
 
-    // Encabezado: "mateo.dev ©26’".
+    // Encabezado: "Leafy Ninja ©26’".
     $('.logo-name').textContent = site.name;
     $('.logo-year').textContent = site.year;
     $('.role').innerHTML = site.role.map((l) => `<span>${esc(l)}</span>`).join('');
@@ -136,8 +136,6 @@ export class UI extends Emitter {
 
     this.toasts = $('.toasts');
     this.stats = $('.hud-stats');
-    this.starsValue = $('.stars-value');
-    this.starsBox = $('.stars-counter');
     this.coinsValue = $('.coins-value');
     this.coinsBox = $('.coins-counter');
     this.homeBtn = $('.home-btn');
@@ -481,11 +479,10 @@ export class UI extends Emitter {
     }, 3400);
   }
 
-  setStars(n, total) {
-    this.starsValue.textContent = `${n}/${total}`;
-    this.starsBox.classList.remove('bump');
-    void this.starsBox.offsetWidth;
-    this.starsBox.classList.add('bump');
+  setOnline(n) {
+    const el = this.$('.online');
+    el.hidden = n < 2;
+    this.$('.online-value').textContent = `${n} online`;
   }
 
   setCoins(n, total, bump = false) {

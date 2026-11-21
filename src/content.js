@@ -4,12 +4,12 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const site = {
-  name: 'mateo.dev',
+  name: 'Leafy Ninja',
   year: '26’',
   // Líneas debajo del logo (arriba a la izquierda).
   role: ['Creative Developer', 'Web · 3D · Interactive'],
   // Texto del cartel luminoso que flota sobre el mundo.
-  neon: 'mateo.dev',
+  neon: 'Leafy Ninja',
 };
 
 // ── WORKS ────────────────────────────────────────────────────────────────────
@@ -146,13 +146,11 @@ export const copy = {
     tutorial: 'Tutorial completed',
     sections: 'Visited every section',
     works: 'Saw every project',
-    stars: 'Collected every star',
     summit: 'Reached the summit',
     bounce: 'Boing! Found the bounce pad',
     zones: 'Conquered every zone',
   },
   questTitle: 'Quest completed',
-  starsAll: 'All stars collected!',
   oops: 'Oops! Back to solid ground',
   checkpoint: 'Back to your checkpoint',
   zone: {
