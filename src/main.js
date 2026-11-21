@@ -27,6 +27,7 @@ import { Controller, PHYS } from './player/Controller.js';
 import { CameraRig } from './player/CameraRig.js';
 import { Quests } from './game/Quests.js';
 import { UI } from './ui/UI.js';
+import { Multiplayer } from './net/Multiplayer.js';
 
 applyCssVars();
 const isTouch = window.matchMedia('(pointer: coarse)').matches;
@@ -140,6 +141,9 @@ async function boot() {
   parkour.attach(controller);
   const rig = new CameraRig(camera, canvas, collision);
   const quests = new Quests();
+  const net = new Multiplayer(scene, palette);
+  net.on('online', (n) => ui.setOnline(n));
+  const netMe = { feet: null, yaw: 0, vy: 0, grounded: true, mode: 'explore', events: controller.events };
   const router = new Router();
 
   const syncScale = () => {
@@ -563,6 +567,16 @@ async function boot() {
     heroState.lookX = state.mode === 'explore' ? input.move.x : 0;
     hero.update(dt, t, heroState);
 
+    // Otros jugadores (en tiempo real).
+    if (state.started) {
+      netMe.feet = feet;
+      netMe.yaw = controller.yaw;
+      netMe.vy = controller.velocity.y;
+      netMe.grounded = controller.grounded;
+      netMe.mode = state.mode;
+      net.update(dt, t, netMe);
+    }
+
     // Sombra de contacto.
     const ground = controller.groundBelow(40);
     let height = 99;
@@ -696,12 +710,13 @@ async function boot() {
   hero.startWave(2.0);
   ui.setMode('explore');
   showTutorial();
+  net.connect();
   const initial = router.current;
   if (initial.name !== 'explore') setTimeout(() => applyRoute(initial), 400);
 
   // Utilidades de depuración (solo en desarrollo; no entran en la build).
   if (import.meta.env.DEV) {
-    window.__mateo = { engine, world, controller, rig, hero, quests, audio, input, router, ui, parkour, leaves, collision, banner, state, respawn };
+    window.__mateo = { engine, world, controller, rig, hero, quests, audio, input, router, ui, parkour, leaves, collision, banner, state, respawn, net };
     let clock = performance.now();
     // Avanza N frames de 1/60 s simulando teclas: __sim(60, { hold: ['ArrowUp'] })
     window.__sim = (frames, { hold = [], press = [], release = [] } = {}) => {

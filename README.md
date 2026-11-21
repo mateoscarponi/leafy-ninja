@@ -1,4 +1,4 @@
-# mateo.dev: portfolio interactivo
+# Leafy Ninja: portfolio interactivo
 
 Un mundo 3D chiquito y jugable: islas flotantes en un atardecer de otoño con la paleta de Built by Oak, un **mini ninja** que se maneja con **WASD o flechas**, **hasta tres saltos con Space**, un **parkour por zonas** con banderas y monedas, una galería **Works** con pantalla gigante, una sección **About** en una casita y un **puesto de café** para recibir donaciones.
 Inspirado en las mecánicas analizadas en `../REPORT.md` (samsy.ninja), pero escrito de cero: personaje, mapa, paleta, sonidos y código son originales, y no hay assets descargados.
@@ -23,6 +23,17 @@ npm run preview
 
 La build queda en `dist/` y se sirve en <http://localhost:4177>.
 Las rutas `/works`, `/about` y `/coffee` necesitan que el hosting devuelva `index.html` para cualquier ruta (fallback de SPA).
+
+## Multijugador y deploy (Cloudflare)
+
+El sitio corre en Cloudflare Workers (plan gratuito): el Worker (`worker/index.js`) sirve la build de `dist/` y abre `/ws`, una sala compartida hecha con un Durable Object. Cada visitante manda su posición unas 8 veces por segundo mientras se mueve y ve a los demás ninjas en tiempo real; arriba a la izquierda aparece cuántos hay online.
+
+```bash
+npm run dev:cf   # build + servidor local de Cloudflare en http://localhost:8787 (con multijugador)
+npm run deploy   # build + publicar en Cloudflare (necesita estar logueado: npx wrangler login)
+```
+
+Con `npm run dev` el juego anda igual, pero sin otros jugadores.
 
 ## Controles
 

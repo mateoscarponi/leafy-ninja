@@ -4,12 +4,12 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const site = {
-  name: 'mateo.dev',
+  name: 'Leafy Ninja',
   year: '26’',
   // Líneas debajo del logo (arriba a la izquierda).
   role: ['Creative Developer', 'Web · 3D · Interactive'],
   // Texto del cartel luminoso que flota sobre el mundo.
-  neon: 'mateo.dev',
+  neon: 'Leafy Ninja',
 };
 
 // ── WORKS ────────────────────────────────────────────────────────────────────

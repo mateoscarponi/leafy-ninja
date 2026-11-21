@@ -16,7 +16,7 @@ export class UI extends Emitter {
     this.isTouch = isTouch;
     document.body.classList.toggle('is-touch', isTouch);
 
-    // Encabezado: "mateo.dev ©26’".
+    // Encabezado: "Leafy Ninja ©26’".
     $('.logo-name').textContent = site.name;
     $('.logo-year').textContent = site.year;
     $('.role').innerHTML = site.role.map((l) => `<span>${esc(l)}</span>`).join('');
@@ -283,6 +283,12 @@ export class UI extends Emitter {
       el.classList.add('out');
       setTimeout(() => el.remove(), 500);
     }, 3400);
+  }
+
+  setOnline(n) {
+    const el = this.$('.online');
+    el.hidden = n < 2;
+    this.$('.online-value').textContent = `${n} online`;
   }
 
   setCoins(n, total, bump = false) {

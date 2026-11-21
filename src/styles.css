@@ -191,6 +191,29 @@ body.started #ui {
 .round-btn:focus-visible,
 .works-item:focus-visible,
 .sound-toggle:focus-visible,
+.online {
+  margin: 10px 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink);
+  text-shadow: 0 1px 6px rgba(30, 22, 18, 0.7);
+}
+.online[hidden] {
+  display: none;
+}
+.online-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #8fd98a;
+  box-shadow: 0 0 8px #8fd98a;
+}
 .logo:focus-visible,
 .prompt:focus-visible {
   outline: 2px solid var(--accent-2);
