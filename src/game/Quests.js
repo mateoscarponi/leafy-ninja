@@ -1,7 +1,7 @@
 import { Emitter } from '../core/emitter.js';
 
 const KEY = 'mateo.quests';
-export const QUEST_IDS = ['tutorial', 'sections', 'works', 'stars', 'summit', 'bounce', 'zones'];
+export const QUEST_IDS = ['tutorial', 'sections', 'works', 'summit', 'bounce', 'zones'];
 
 // Pequeño sistema de logros guardado en localStorage.
 export class Quests extends Emitter {

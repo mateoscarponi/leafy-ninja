@@ -101,8 +101,6 @@ export class UI extends Emitter {
 
     this.toasts = $('.toasts');
     this.stats = $('.hud-stats');
-    this.starsValue = $('.stars-value');
-    this.starsBox = $('.stars-counter');
     this.coinsValue = $('.coins-value');
     this.coinsBox = $('.coins-counter');
     this.homeBtn = $('.home-btn');
@@ -285,13 +283,6 @@ export class UI extends Emitter {
       el.classList.add('out');
       setTimeout(() => el.remove(), 500);
     }, 3400);
-  }
-
-  setStars(n, total) {
-    this.starsValue.textContent = `${n}/${total}`;
-    this.starsBox.classList.remove('bump');
-    void this.starsBox.offsetWidth;
-    this.starsBox.classList.add('bump');
   }
 
   setCoins(n, total, bump = false) {

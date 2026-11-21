@@ -145,13 +145,11 @@ export const copy = {
     tutorial: 'Tutorial completed',
     sections: 'Visited every section',
     works: 'Saw every project',
-    stars: 'Collected every star',
     summit: 'Reached the summit',
     bounce: 'Boing! Found the bounce pad',
     zones: 'Conquered every zone',
   },
   questTitle: 'Quest completed',
-  starsAll: 'All stars collected!',
   oops: 'Oops! Back to solid ground',
   checkpoint: 'Back to your checkpoint',
   zone: {
