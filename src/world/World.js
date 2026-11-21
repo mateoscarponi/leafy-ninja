@@ -5,7 +5,9 @@ import { StaticBuilder, mat4, rng, jitter } from './StaticBuilder.js';
 import { glowTexture, neonTexture, signTexture, floorLabelTexture } from './textures.js';
 import { KEYS, KEY_SIZE } from './Keycaps.js';
 import { voxelTree, voxelRock } from './Voxels.js';
+import { buildGreatOak } from './GreatOak.js';
 import { CoffeeStand } from './CoffeeStand.js';
+import { buildTravelTree } from './TravelTree.js';
 
 const TAU = Math.PI * 2;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -50,6 +52,7 @@ export class World {
     this.coffee = new CoffeeStand(this);
     this._decorate();
     this._distant();
+    buildGreatOak(this); // el árbol de la zona 5: se ve desde el comienzo
 
     this._materials();
     const { meshes, collider, surface } = this.b.build(this.materials);
@@ -253,6 +256,8 @@ export class World {
     const matrix = mat4([x, 0, z]);
     b.addRaw(t.canopy, { layer: 'canopy', matrix });
     b.addRaw(t.trunk, { layer: 'std', matrix });
+    // La copa es sólida: choca con el personaje y se puede subir y caminar arriba.
+    b.addCollider(t.canopy, matrix);
     t.canopy.dispose();
     t.trunk.dispose();
     b.addCollider(new THREE.CylinderGeometry(t.trunkRadius, t.trunkRadius * 1.15, t.height, 8), mat4([x, t.height / 2, z]), { ghost: true });
@@ -685,6 +690,8 @@ export class World {
     this.lamp(2.0, -35.6);
     this.tree(-6.6, -33.4 + 7.6, { kind: 'oak', set: 'copper', seed: 91 });
     this.rock(6.8, -28.2 + 6.4, 0.8);
+    // Árbol de las nubes: el tablero de viajes a las zonas conquistadas.
+    this.travelTree = buildTravelTree(this);
 
   }
 
@@ -854,7 +861,8 @@ export class World {
 
   // follow: true mientras la cámara sigue al personaje (las tomas fijas no calan copas).
   update(dt, t, focus, follow = true) {
-    this.uTube.value = follow ? 1 : 0;
+    // Las copas son sólidas: ya no se calan cuando tapan al personaje.
+    this.uTube.value = 0;
     this.uWindT.value = t;
     this.uFocus.value.set(focus.x, focus.y + 0.7, focus.z);
     // La luz direccional (y su sombra) sigue al jugador, alineada a texels.
@@ -869,5 +877,6 @@ export class World {
 
     if (this.neon) this.neon.position.y = 16.5 + Math.sin(t * 0.7) * 0.2;
     this.coffee.update(dt, t);
+    this.travelTree.update(dt, t);
   }
 }

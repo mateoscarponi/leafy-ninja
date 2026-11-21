@@ -71,11 +71,11 @@ export class VoxelGrid {
   }
 }
 
-function pick(list, r) {
+export function pick(list, r) {
   return list[Math.floor(r() * list.length) % list.length];
 }
 
-function fillLobe(grid, r, set, { cx, cy, cz, rx, ry, rz, flatTop = null, gy0, gy1 }) {
+export function fillLobe(grid, r, set, { cx, cy, cz, rx, ry, rz, flatTop = null, gy0, gy1 }) {
   const x0 = Math.floor(cx - rx - 1);
   const x1 = Math.ceil(cx + rx + 1);
   const y0 = Math.floor(cy - ry - 1);
@@ -106,7 +106,7 @@ function fillLobe(grid, r, set, { cx, cy, cz, rx, ry, rz, flatTop = null, gy0, g
   }
 }
 
-function stepLine(grid, r, set, from, to) {
+export function stepLine(grid, r, set, from, to) {
   const steps = Math.max(Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1]), Math.abs(to[2] - from[2]), 1);
   for (let s = 0; s <= steps; s++) {
     const t = s / steps;
