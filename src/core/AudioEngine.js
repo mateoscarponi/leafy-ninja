@@ -1,7 +1,16 @@
-// Todo el audio se sintetiza con WebAudio: efectos y una música ambiente
-// generativa. No hay archivos de audio que descargar.
+// Audio con WebAudio. Los efectos se sintetizan. La música son temas en
+// /music (lista en tracks.json, orden aleatorio en cada visita); si no hay
+// temas, suena la música ambiente generativa de siempre.
 
 const LS_KEY = 'mateo.sound';
+const LS_VOLUME = 'mateo.music.volume';
+const MUSIC_URL = '/music/tracks.json';
+const MUSIC_BUS = 0.6; // ganancia del bus de música con el volumen por defecto
+const DEFAULT_VOLUME = 70; // 0-100; en 70 suena igual que antes
+// Sonoridad de la música al entrar al master (volumen por defecto). La
+// generativa medía −27,2 LUFS; los temas (EDM con voces) van 1,3 dB abajo
+// para que saltos y efectos se sigan oyendo claro.
+const MUSIC_LUFS = -28.5;
 const BAR = 6.4; // segundos por acorde
 const CHORDS = [
   [53, 57, 60, 64], // Fmaj7
@@ -24,10 +33,73 @@ export class AudioEngine {
     this.enabled = stored !== 'off';
     this.musicOn = false;
     this._timer = null;
+
+    // Temas.
+    let vol = NaN;
+    try {
+      vol = parseFloat(localStorage.getItem(LS_VOLUME));
+    } catch {
+      /* noop */
+    }
+    this.volume = Number.isFinite(vol) ? Math.min(100, Math.max(0, vol)) : DEFAULT_VOLUME;
+    this.tracks = [];
+    this.order = [];
+    this.pos = -1;
+    this.track = null;
+    this.failed = 0;
+    this.el = null;
+    this.onTrack = null; // (tema | null) → la interfaz muestra "Tema - Autor"
   }
 
   get ready() {
     return !!this.ctx && this.enabled;
+  }
+
+  get musicLevel() {
+    return MUSIC_BUS * Math.pow(this.volume / DEFAULT_VOLUME, 1.6);
+  }
+
+  // Lee la lista de temas. Sin lista (o vacía) queda la música generativa.
+  async loadTracks(url = MUSIC_URL) {
+    try {
+      const res = await fetch(url, { cache: 'no-cache' });
+      if (!res.ok) return;
+      const list = await res.json();
+      if (!Array.isArray(list) || !list.length) return;
+      this.tracks = list.filter((t) => t && t.file);
+      this.order = this._shuffle(this.tracks.map((_, i) => i));
+      // Si la música generativa ya estaba sonando, pasa a los temas.
+      if (this.musicOn && !this.el) {
+        this._stopGenerative();
+        this.musicOn = false;
+        this._startMusic();
+      }
+    } catch {
+      /* sin lista: música generativa */
+    }
+  }
+
+  // Volumen de la música, 0-100 (se guarda).
+  setMusicVolume(v) {
+    this.volume = Math.min(100, Math.max(0, Math.round(v)));
+    try {
+      localStorage.setItem(LS_VOLUME, String(this.volume));
+    } catch {
+      /* noop */
+    }
+    if (this.ctx && this.musicOn) {
+      const now = this.ctx.currentTime;
+      this.music.gain.cancelScheduledValues(now);
+      this.music.gain.setTargetAtTime(this.musicLevel, now, 0.08);
+    }
+  }
+
+  _shuffle(a) {
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
   }
 
   unlock() {
@@ -253,6 +325,116 @@ export class AudioEngine {
     this._noise({ dur: 0.55, gain: 0.06, f0: 300, f1: 2600, q: 0.9, send: 0.25 });
   }
 
+  // Ráfaga de viento: un soplido largo con hojas.
+  gust() {
+    if (!this.ready) return;
+    this._noise({ dur: 1.4, gain: 0.055, f0: 240, f1: 900, q: 0.6, send: 0.3 });
+    this._noise({ t: 0.15, dur: 1.0, gain: 0.018, type: 'highpass', f0: 3600, q: 0.6 });
+  }
+
+  // Aviso de ráfaga: un carillón de viento.
+  windChime() {
+    if (!this.ready) return;
+    this._tone({ type: 'sine', f0: 1568, dur: 0.7, gain: 0.04, send: 0.5 });
+    this._tone({ type: 'sine', f0: 2093, t: 0.1, dur: 0.6, gain: 0.03, send: 0.5 });
+    this._tone({ type: 'sine', f0: 2637, t: 0.2, dur: 0.5, gain: 0.02, send: 0.5 });
+  }
+
+  // Farol que se enciende (checkpoint a mitad de zona).
+  lantern() {
+    if (!this.ready) return;
+    this._noise({ dur: 0.22, gain: 0.03, f0: 1800, f1: 500, q: 1.2 });
+    this._tone({ type: 'triangle', f0: 660, t: 0.04, dur: 0.2, gain: 0.08, send: 0.3 });
+    this._tone({ type: 'triangle', f0: 990, t: 0.12, dur: 0.34, gain: 0.07, send: 0.4 });
+  }
+
+  // ── Árbol de las nubes ─────────────────────────────────────────────────────
+  // El tablero de madera baja colgado: golpe seco, crujido de soga y rebote.
+  boardOpen() {
+    if (!this.ready) return;
+    this._tone({ type: 'triangle', f0: 196, f1: 150, dur: 0.12, gain: 0.12 });
+    this._noise({ dur: 0.1, gain: 0.06, type: 'lowpass', f0: 900 });
+    this._noise({ t: 0.06, dur: 0.45, gain: 0.012, f0: 2600, f1: 1100, q: 6 });
+    this._tone({ type: 'triangle', f0: 247, f1: 185, t: 0.5, dur: 0.1, gain: 0.07 });
+    this._noise({ t: 0.5, dur: 0.08, gain: 0.035, type: 'lowpass', f0: 800 });
+  }
+
+  boardClose() {
+    if (!this.ready) return;
+    this._noise({ dur: 0.3, gain: 0.03, f0: 700, f1: 2200, q: 0.8 });
+    this._tone({ type: 'triangle', f0: 220, f1: 300, dur: 0.1, gain: 0.05 });
+  }
+
+  // Una nubecita baja de la copa: arpegio suave con aire.
+  cloudCall() {
+    if (!this.ready) return;
+    [784, 988, 1175, 1568].forEach((f, i) => this._tone({ type: 'sine', f0: f, t: i * 0.07, dur: 0.5, gain: 0.045, send: 0.55 }));
+    this._noise({ dur: 0.8, gain: 0.03, f0: 1800, f1: 600, q: 0.7, send: 0.3 });
+  }
+
+  // La nube se infla: un "fum" mullido.
+  cloudPuff() {
+    if (!this.ready) return;
+    this._noise({ dur: 0.35, gain: 0.09, type: 'lowpass', f0: 1400, f1: 260, q: 0.7 });
+    this._tone({ type: 'sine', f0: 140, f1: 260, dur: 0.22, gain: 0.08 });
+    this._tone({ type: 'triangle', f0: 523, f1: 784, t: 0.05, dur: 0.18, gain: 0.04, send: 0.3 });
+  }
+
+  // Subirse a la nube: un rebote blandito.
+  cloudHop() {
+    if (!this.ready) return;
+    this._tone({ type: 'sine', f0: 210, f1: 520, dur: 0.24, gain: 0.08 });
+    this._noise({ dur: 0.18, gain: 0.04, type: 'lowpass', f0: 900, f1: 300 });
+  }
+
+  // Despegue: un soplido que sube.
+  cloudLift() {
+    if (!this.ready) return;
+    this._noise({ dur: 1.1, gain: 0.07, f0: 260, f1: 2400, q: 0.8, send: 0.3 });
+    this._tone({ type: 'sine', f0: 262, f1: 523, dur: 0.6, gain: 0.05, send: 0.3 });
+  }
+
+  // Viento del vuelo: ruido continuo que sigue la velocidad (set(0..1)).
+  rideWind() {
+    if (!this.ready) return { set() {}, stop() {} };
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'bandpass';
+    filt.Q.value = 0.7;
+    filt.frequency.value = 400;
+    const g = ctx.createGain();
+    g.gain.value = 0.0001;
+    src.connect(filt).connect(g).connect(this.sfx);
+    src.start();
+    let stopped = false;
+    return {
+      set: (k) => {
+        if (stopped) return;
+        const now = ctx.currentTime;
+        filt.frequency.setTargetAtTime(300 + k * 1500, now, 0.1);
+        g.gain.setTargetAtTime(0.004 + k * 0.05, now, 0.12);
+      },
+      stop: () => {
+        if (stopped) return;
+        stopped = true;
+        const now = ctx.currentTime;
+        g.gain.cancelScheduledValues(now);
+        g.gain.setTargetAtTime(0.0001, now, 0.15);
+        src.stop(now + 0.9);
+      },
+    };
+  }
+
+  // La nube se deshace: destellos que bajan.
+  cloudPop() {
+    if (!this.ready) return;
+    [2093, 1568, 1319, 1047].forEach((f, i) => this._tone({ type: 'triangle', f0: f, t: i * 0.06, dur: 0.3, gain: 0.04, send: 0.5 }));
+    this._noise({ dur: 0.4, gain: 0.04, type: 'highpass', f0: 2600, send: 0.3 });
+  }
+
   key() {
     if (!this.ready) return;
     this._tone({ type: 'square', f0: 2200, f1: 1400, dur: 0.035, gain: 0.025 });
@@ -275,7 +457,12 @@ export class AudioEngine {
     this.musicOn = true;
     const now = this.ctx.currentTime;
     this.music.gain.cancelScheduledValues(now);
-    this.music.gain.setTargetAtTime(0.6, now, 1.2);
+    if (this.tracks.length && this.failed < this.tracks.length) {
+      this.music.gain.setTargetAtTime(this.musicLevel, now, 0.35);
+      this._playTracks();
+      return;
+    }
+    this.music.gain.setTargetAtTime(this.musicLevel, now, 1.2);
     this._bar = 0;
     this._nextBar = now + 0.15;
     this._schedule();
@@ -285,10 +472,69 @@ export class AudioEngine {
   _stopMusic() {
     if (!this.musicOn) return;
     this.musicOn = false;
-    clearInterval(this._timer);
+    this._stopGenerative();
     const now = this.ctx.currentTime;
     this.music.gain.cancelScheduledValues(now);
     this.music.gain.setTargetAtTime(0, now, 0.25);
+    // El tema se pausa cuando ya bajó el volumen (sigue desde ahí al volver).
+    if (this.el) {
+      clearTimeout(this._pauseTimer);
+      this._pauseTimer = setTimeout(() => {
+        if (!this.musicOn) this.el.pause();
+      }, 600);
+    }
+  }
+
+  _stopGenerative() {
+    clearInterval(this._timer);
+    this._timer = null;
+  }
+
+  // ── Temas ──────────────────────────────────────────────────────────────────
+  _playTracks() {
+    clearTimeout(this._pauseTimer);
+    if (!this.el) {
+      const el = new Audio();
+      el.preload = 'auto';
+      el.addEventListener('ended', () => this._nextTrack());
+      el.addEventListener('error', () => {
+        // Tema que no carga: se saltea. Si fallan todos, música generativa.
+        this.failed++;
+        if (this.failed >= this.tracks.length) {
+          this.track = null;
+          this.onTrack?.(null);
+          if (this.musicOn) {
+            this.musicOn = false;
+            this._startMusic();
+          }
+        } else this._nextTrack();
+      });
+      this.el = el;
+      this.trackGain = this.ctx.createGain();
+      this.ctx.createMediaElementSource(el).connect(this.trackGain).connect(this.music);
+    }
+    if (!this.track) this._nextTrack();
+    else this.el.play().catch(() => {});
+  }
+
+  _nextTrack() {
+    if (!this.tracks.length) return;
+    this.pos++;
+    if (this.pos >= this.order.length) {
+      // Vuelta completa: otro orden, sin repetir el último tema al empezar.
+      const last = this.order[this.order.length - 1];
+      this.order = this._shuffle(this.order.slice());
+      if (this.order.length > 1 && this.order[0] === last) [this.order[0], this.order[1]] = [this.order[1], this.order[0]];
+      this.pos = 0;
+    }
+    const t = this.tracks[this.order[this.pos]];
+    this.track = t;
+    // Normaliza cada tema a la sonoridad de la música (medida al prepararlos).
+    const lufs = Number.isFinite(t.lufs) ? t.lufs : -14;
+    this.trackGain.gain.value = Math.pow(10, (MUSIC_LUFS - lufs) / 20) / MUSIC_BUS;
+    this.el.src = t.file;
+    if (this.musicOn) this.el.play().catch(() => {});
+    this.onTrack?.(t);
   }
 
   _schedule() {

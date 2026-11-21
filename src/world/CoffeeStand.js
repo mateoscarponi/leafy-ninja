@@ -75,6 +75,8 @@ export class CoffeeStand {
       cap.rotateZ(-Math.PI / 2);
       b.add(cap, { color, matrix: tilted(at(lx, 2.115, 0.875), 0.1) });
     }
+    // El toldo es sólido: se puede trepar y caminar arriba.
+    b.addCollider(new THREE.BoxGeometry(2.9, 0.08, 1.72), tilted(at(0, 2.46, 0.08), tilt));
     // Luces cálidas bajo el toldo.
     for (let i = 0; i < 6; i++) {
       const lx = -1.0 + i * 0.4;

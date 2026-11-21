@@ -1,7 +1,7 @@
 # Leafy Ninja: portfolio interactivo
 
 Un mundo 3D chiquito y jugable: islas flotantes en un atardecer de otoño con la paleta de Built by Oak, un **mini ninja** que se maneja con **WASD o flechas**, **hasta tres saltos con Space**, un **parkour por zonas** con banderas y monedas, una galería **Works** con pantalla gigante, una sección **About** en una casita y un **puesto de café** para recibir donaciones.
-Inspirado en las mecánicas analizadas en `../REPORT.md` (samsy.ninja), pero escrito de cero: personaje, mapa, paleta, sonidos y código son originales, y no hay assets descargados.
+Inspirado en las mecánicas analizadas en `Reverse Engineering/targets/samsy.ninja/REPORT.md`, pero escrito de cero: personaje, mapa, paleta, sonidos y código son originales, y no hay assets descargados.
 
 La versión anterior (noche, robot) quedó guardada en `../_backups/mateo-dev-v1-noche/`.
 

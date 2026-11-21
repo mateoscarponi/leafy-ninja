@@ -87,6 +87,9 @@ export const palette = {
   glow: oak.honey,
   glowRust: '#E0733A',
   glowPaper: oak.oat,
+  glowWind: '#D9D27E',
+  glowFinal: '#FFD27A', // zona 5 (el Gran Roble)
+  wind: '#FFE9BC', // corrientes de aire de la zona 4
 
   // Mini ninja
   ninjaCloth: '#4A3426',
