@@ -112,6 +112,10 @@ export class UI extends Emitter {
     this.pauseSlider = $('.pause-slider');
     this.pauseValue = $('.pause-value');
     this.pauseResume.addEventListener('click', () => this.emit('resume'));
+    this.pauseNow = $('.pause-now');
+    $('.pause-next').addEventListener('click', () => this.emit('next'));
+    $('.pause-prev').addEventListener('click', () => this.emit('prev'));
+    this._buildKeycaps();
     this.pauseEl.addEventListener('pointerdown', (e) => {
       if (e.target === this.pauseEl) this.emit('resume');
     });
@@ -311,6 +315,7 @@ export class UI extends Emitter {
       input.blur();
     });
     input.addEventListener('blur', commit);
+    input.addEventListener('input', () => form.querySelector('.nick-field')?.classList.remove('taken'));
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         input.value = this.nickName;
@@ -320,11 +325,22 @@ export class UI extends Emitter {
     });
   }
 
-  setNick({ name, color }) {
+  // Apodo ocupado por otro jugador: el campo tiembla y vuelve al de antes.
+  nickTaken() {
+    if (!this.nickForm) return;
+    this.nickInput.value = this.nickName;
+    const f = this.nickForm.querySelector('.nick-field');
+    f.classList.remove('taken');
+    void f.offsetWidth;
+    f.classList.add('taken');
+    this.nickInput.placeholder = 'Taken: try another';
+  }
+
+  setNick({ name }) {
     if (!this.nickForm) return;
     this.nickName = name;
+    this.nickInput.placeholder = 'Nickname';
     if (document.activeElement !== this.nickInput) this.nickInput.value = name;
-    this.nickForm.style.setProperty('--nick', color);
     this.nickForm.hidden = false;
   }
 
@@ -523,8 +539,39 @@ export class UI extends Emitter {
   }
 
   // "Tema - Autor" debajo del vinilo (vacío si suena la música generativa).
+  // Teclas del cartel de controles: se hunden mientras el jugador las aprieta.
+  _buildKeycaps() {
+    const map = {
+      ArrowUp: '.k-up', KeyW: '.k-up',
+      ArrowLeft: '.k-left', KeyA: '.k-left',
+      ArrowDown: '.k-down', KeyS: '.k-down',
+      ArrowRight: '.k-right', KeyD: '.k-right',
+      Space: '.k-space',
+    };
+    const held = new Set();
+    const sync = () => {
+      for (const sel of new Set(Object.values(map))) {
+        const on = [...held].some((c) => map[c] === sel);
+        document.querySelector(`.controls ${sel}`)?.classList.toggle('down', on);
+      }
+    };
+    window.addEventListener('keydown', (e) => {
+      if (!map[e.code] || e.target?.closest?.('input, textarea')) return;
+      held.add(e.code);
+      sync();
+    });
+    window.addEventListener('keyup', (e) => {
+      if (held.delete(e.code)) sync();
+    });
+    window.addEventListener('blur', () => {
+      held.clear();
+      sync();
+    });
+  }
+
   setTrack(track) {
     const text = track ? `${track.title} - ${track.artist}` : '';
+    if (this.pauseNow) this.pauseNow.textContent = text;
     if (this.nowPlaying.textContent === text) return;
     clearTimeout(this._trackTimer);
     this.nowPlaying.classList.add('swap');

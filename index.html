@@ -24,10 +24,6 @@
         <button type="button" class="pill" data-route="/">Explore</button>
         <button type="button" class="pill" data-route="/works">Works</button>
         <button type="button" class="pill" data-route="/about">About</button>
-        <form class="nick" hidden>
-          <span class="nick-dot" aria-hidden="true"></span>
-          <input class="nick-input" type="text" maxlength="16" minlength="2" spellcheck="false" autocomplete="off" enterkeyhint="done" aria-label="Your nickname" placeholder="Nickname" />
-        </form>
       </nav>
 
       <aside class="controls" aria-label="Controls" data-ui>
@@ -131,6 +127,18 @@
             <input type="range" class="pause-slider" min="0" max="100" step="1" value="70" aria-label="Music volume" />
             <span class="pause-value">70</span>
           </label>
+          <div class="pause-track">
+            <button type="button" class="pause-skip pause-prev" aria-label="Previous song"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+            <p class="pause-now" aria-live="polite"></p>
+            <button type="button" class="pause-skip pause-next" aria-label="Next song"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+          </div>
+          <form class="nick" hidden>
+            <span class="nick-label">Nickname</span>
+            <span class="nick-field">
+              <input class="nick-input" type="text" maxlength="16" minlength="2" spellcheck="false" autocomplete="off" enterkeyhint="done" aria-label="Your nickname" placeholder="Nickname" />
+              <button type="submit" class="nick-save" aria-label="Save nickname">✓</button>
+            </span>
+          </form>
         </div>
       </div>
 

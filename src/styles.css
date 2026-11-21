@@ -186,52 +186,6 @@ body.started #ui {
   color: #1E1612;
   box-shadow: 0 0 24px rgba(219, 171, 82, 0.35);
 }
-.nick {
-  --nick: var(--accent);
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-left: 4px;
-  padding: 0 12px 0 12px;
-  border-left: 1px solid rgba(255, 255, 255, 0.1);
-}
-.nick[hidden] {
-  display: none;
-}
-.nick-dot {
-  flex: none;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--nick);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--nick) 60%, transparent);
-}
-.nick-input {
-  width: 118px;
-  padding: 8px 10px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
-  font-family: var(--body, inherit);
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink);
-  transition:
-    background 0.25s var(--ease),
-    border-color 0.25s var(--ease);
-}
-.nick-input::placeholder {
-  color: var(--ink-soft);
-}
-.nick-input:hover {
-  background: rgba(255, 255, 255, 0.09);
-}
-.nick-input:focus {
-  outline: none;
-  background: rgba(255, 255, 255, 0.12);
-  border-color: color-mix(in srgb, var(--nick) 70%, transparent);
-}
-
 .pill:focus-visible,
 .btn:focus-visible,
 .round-btn:focus-visible,
@@ -326,7 +280,21 @@ body.hide-stats .hud-stats {
   font-family: var(--mono);
   font-size: 9px;
   font-weight: 800;
-  box-shadow: 0 2px 0 rgba(251, 247, 236, 0.35);
+  box-shadow:
+    0 3px 0 rgba(176, 150, 112, 0.9),
+    0 4px 8px rgba(0, 0, 0, 0.18);
+  transition:
+    transform 0.07s ease-out,
+    box-shadow 0.07s ease-out,
+    background 0.12s ease-out;
+}
+/* Tecla apretada: baja hasta su base, como una tecla real. */
+.k.down {
+  transform: translateY(3px);
+  background: var(--accent-2);
+  box-shadow:
+    0 0 0 rgba(176, 150, 112, 0.9),
+    0 0 14px rgba(240, 198, 116, 0.55);
 }
 .k-up {
   grid-column: 2;
@@ -1187,8 +1155,10 @@ body[data-mode='coffee'] .support-panel {
 }
 .pause-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
-  width: 232px;
+  box-sizing: border-box;
+  width: 268px;
   padding: 14px;
   border-radius: 18px;
   background: var(--panel);
@@ -2119,4 +2089,159 @@ body:not([data-mode='explore']) .controls {
   .vinyl-disc {
     animation: none !important;
   }
+}
+
+/* ── Menú de pausa: anterior · tema actual · siguiente ──────────────────── */
+.pause-track {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.pause-now {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-align: center;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pause-skip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent-2);
+  cursor: pointer;
+  transition:
+    background 0.25s var(--ease),
+    transform 0.2s var(--ease);
+}
+.pause-skip svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+.pause-skip:hover {
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
+}
+.pause-skip:active {
+  transform: scale(0.9);
+}
+.pause-skip:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 2px;
+}
+
+/* ── Apodo (en el menú de pausa) ──────────────────────────────────────────── */
+.nick {
+  --nick: var(--accent);
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.nick[hidden] {
+  display: none;
+}
+.nick-label {
+  padding: 0 4px;
+  font-family: var(--display);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.nick-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 5px 5px 16px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03));
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition:
+    border-color 0.25s var(--ease),
+    box-shadow 0.25s var(--ease);
+}
+.nick-field:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 75%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent),
+    0 0 22px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.nick-input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  font-family: var(--body, inherit);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.nick-input::placeholder {
+  color: var(--ink-soft);
+}
+.nick-input:focus {
+  outline: none;
+}
+.nick-save {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #1e1612;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.2s var(--ease), filter 0.2s var(--ease);
+}
+.nick-save:hover {
+  filter: brightness(1.1);
+}
+.nick-save:active {
+  transform: scale(0.92);
+}
+
+.pause-card > *,
+.pause-card button,
+.pause-card input {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+/* Apodo ocupado: el campo tiembla. */
+.nick-field.taken {
+  animation: nick-shake 0.4s var(--ease);
+  border-color: rgba(224, 108, 90, 0.8);
+}
+@keyframes nick-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(3px); }
 }

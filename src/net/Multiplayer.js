@@ -38,25 +38,22 @@ export function multiplayerUrl() {
   return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/room/${q.get('room') || 'main'}`;
 }
 
-export function nameTag(name, color) {
+export function nameTag(name) {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 64;
   const g = c.getContext('2d');
   g.font = '600 30px "Inter Variable", system-ui, sans-serif';
-  const w = Math.min(244, g.measureText(name).width + 34);
+  const w = Math.min(244, g.measureText(name).width + 28);
   const x = (256 - w) / 2;
   g.fillStyle = 'rgba(32, 22, 15, 0.72)';
   g.beginPath();
   g.roundRect(x, 10, w, 44, 22);
   g.fill();
-  g.fillStyle = color;
-  g.beginPath();
-  g.arc(x + 20, 32, 6, 0, Math.PI * 2);
-  g.fill();
   g.fillStyle = '#FFF3E2';
   g.textBaseline = 'middle';
-  g.fillText(name, x + 32, 33, w - 40);
+  g.textAlign = 'center';
+  g.fillText(name, 128, 33, w - 24);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
@@ -79,7 +76,7 @@ class Remote {
     const p = { ...palette, ninjaScarf: color, ninjaScarfTip: shade(color, 1.25), ninjaGold: shade(color, 0.85) };
     this.hero = new Ninja(p);
     this.hero.root.rotation.order = 'YXZ';
-    this.tag = nameTag(name, color);
+    this.tag = nameTag(name);
     this.hero.root.add(this.tag);
     this.hero.root.visible = false;
     scene.add(this.hero.root);
@@ -97,7 +94,7 @@ class Remote {
     this.hero.root.remove(this.tag);
     this.tag.material.map.dispose();
     this.tag.material.dispose();
-    this.tag = nameTag(name, this.color);
+    this.tag = nameTag(name);
     this.hero.root.add(this.tag);
   }
 
@@ -189,6 +186,19 @@ export class Multiplayer {
     this.events = 0;
     this.status = 'off';
     this.onChange = null; // (count) => void
+    this.onTaken = null; // (apodo pedido) => void
+    this.onMusic = null; // ({ i, el } | null) => void: tema de la sala
+  }
+
+  get online() {
+    return !!this.me && this.ws?.readyState === 1;
+  }
+
+  // Música compartida: 'start' | 'next' | 'prev' | 'end'. Devuelve false sin sala.
+  music(op, n, i) {
+    if (!this.online) return false;
+    this.ws.send(JSON.stringify({ t: 'm', op, n, i }));
+    return true;
   }
 
   get count() {
@@ -218,6 +228,7 @@ export class Multiplayer {
       for (const r of this.remotes.values()) r.dispose(this.scene);
       this.remotes.clear();
       this.onChange?.(0);
+      this.onMusic?.(null);
       if (this.status !== 'full') this._later();
     };
     ws.onerror = () => {};
@@ -241,6 +252,7 @@ export class Multiplayer {
     if (m.t === 'hi') {
       this.me = { id: m.id, name: m.name, color: m.color };
       this._myTag();
+      this.onMusic?.(m.music || { i: null });
       const nick = savedNick();
       if (nick && nick !== m.name) this.ws.send(JSON.stringify({ t: 'n', name: nick }));
       for (const p of m.peers) {
@@ -257,10 +269,12 @@ export class Multiplayer {
       if (r) r.push(now, m);
     } else if (m.t === 'n') {
       if (this.me && m.id === this.me.id) {
+        if (m.taken) this.onTaken?.(m.taken);
         this.me.name = m.name;
         this._myTag();
       } else this.remotes.get(m.id)?.rename(m.name);
-    } else if (m.t === 'full') this.status = 'full';
+    } else if (m.t === 'm') this.onMusic?.(m);
+    else if (m.t === 'full') this.status = 'full';
   }
 
   _myTag() {
@@ -270,7 +284,7 @@ export class Multiplayer {
       this.tag.material.map.dispose();
       this.tag.material.dispose();
     }
-    this.tag = nameTag(this.me.name, this.me.color);
+    this.tag = nameTag(this.me.name);
     this.hero.root.add(this.tag);
     this.onMe?.(this.me);
   }

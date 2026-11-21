@@ -14,7 +14,12 @@ import { DurableObject } from 'cloudflare:workers';
 //                     { t:'s', id, ...estado }        estado de otro jugador
 //                     { t:'n', id, name }             alguien cambió de apodo
 //                     { t:'full' }                    sala llena
-//    cliente → sala   { t:'n', name }                 cambiar mi apodo
+//    cliente → sala   { t:'n', name }                 cambiar mi apodo (si está
+//                                                     ocupado vuelve el actual)
+//    cliente → sala   { t:'m', op, n, i }             música: 'start' | 'next' |
+//                                                     'prev' | 'end' (terminó i)
+//    sala → cliente   { t:'m', i, el }                tema i, que empezó hace el ms
+//                     (también va en 'hi' como music): todos oyen lo mismo
 // ─────────────────────────────────────────────────────────────────────────────
 
 const MAX_PLAYERS = 30;
@@ -58,9 +63,12 @@ export class Room extends DurableObject {
     }
 
     const used = new Set(sockets.map((ws) => ws.deserializeAttachment()?.color));
+    const names = this._names();
+    let name = `${pick(ANIMALS)} ${pick(TONES)}`;
+    for (let k = 0; k < 40 && names.has(name.toLowerCase()); k++) name = `${pick(ANIMALS)} ${pick(TONES)}`;
     const me = {
       id: crypto.randomUUID().slice(0, 8),
-      name: `${pick(ANIMALS)} ${pick(TONES)}`,
+      name,
       color: COLORS.find((c) => !used.has(c)) || pick(COLORS),
     };
     server.serializeAttachment({ ...me, at: 0 });
@@ -69,27 +77,82 @@ export class Room extends DurableObject {
       const p = ws.deserializeAttachment();
       return { id: p.id, name: p.name, color: p.color, s: this.last.get(p.id) || null };
     });
-    server.send(JSON.stringify({ t: 'hi', ...me, peers }));
+    const music = await this._music();
+    server.send(JSON.stringify({ t: 'hi', ...me, peers, music: music ? { i: music.i, el: Date.now() - music.at } : null }));
     this._broadcast(server, { t: 'j', ...me });
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  webSocketMessage(ws, message) {
+  // Apodos en uso (en minúsculas), sin contar al que pregunta.
+  _names(except) {
+    const out = new Set();
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws === except) continue;
+      const p = ws.deserializeAttachment();
+      if (p && !p.gone && p.name) out.add(p.name.toLowerCase());
+    }
+    return out;
+  }
+
+  // Tema que suena en la sala: { i, n, at }. Se guarda en el almacenamiento
+  // del Durable Object para sobrevivir a la hibernación.
+  async _music() {
+    if (this.music === undefined) this.music = (await this.ctx.storage.get('music')) || null;
+    return this.music;
+  }
+
+  async _setMusic(i, n) {
+    this.music = { i, n, at: Date.now() };
+    await this.ctx.storage.put('music', this.music);
+    const text = JSON.stringify({ t: 'm', i, el: 0 });
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws.deserializeAttachment()?.gone) continue;
+      try {
+        ws.send(text);
+      } catch {
+        /* conexión cerrándose */
+      }
+    }
+  }
+
+  async _musicOp(msg) {
+    const n = Math.max(1, Math.min(500, msg.n | 0));
+    const cur = await this._music();
+    const valid = cur && cur.n === n && cur.i < n;
+    if (msg.op === 'start') {
+      if (!valid) await this._setMusic(Math.floor(Math.random() * n), n);
+    } else if (msg.op === 'next' || msg.op === 'prev') {
+      const base = valid ? cur.i : 0;
+      await this._setMusic((base + (msg.op === 'next' ? 1 : n - 1)) % n, n);
+    } else if (msg.op === 'end') {
+      // Varios navegadores avisan que terminó el mismo tema: se avanza una vez.
+      if (valid && msg.i === cur.i && Date.now() - cur.at > 5000) await this._setMusic((cur.i + 1) % n, n);
+    }
+  }
+
+  async webSocketMessage(ws, message) {
     if (typeof message !== 'string' || message.length > MAX_MSG) return;
     const me = ws.deserializeAttachment();
     if (!me) return;
     const now = Date.now();
-    if (now - (me.at || 0) < MIN_GAP) return;
-    me.at = now;
     let msg;
     try {
       msg = JSON.parse(message);
     } catch {
       return;
     }
+    if (msg?.t === 'm') {
+      await this._musicOp(msg);
+      return;
+    }
     if (msg?.t === 'n') {
       const name = cleanName(msg.name);
       if (!name || now - (me.renamed || 0) < 1500) return;
+      if (this._names(ws).has(name.toLowerCase())) {
+        // Apodo ocupado: se le devuelve el que tenía.
+        ws.send(JSON.stringify({ t: 'n', id: me.id, name: me.name, taken: name }));
+        return;
+      }
       me.name = name;
       me.renamed = now;
       ws.serializeAttachment(me);
@@ -99,6 +162,9 @@ export class Room extends DurableObject {
       return;
     }
     if (msg?.t !== 's') return;
+    // Tope solo para los estados (los más frecuentes); apodo y música pasan siempre.
+    if (now - (me.at || 0) < MIN_GAP) return;
+    me.at = now;
     const state = clean(msg);
     if (!state) return;
     this.last.set(me.id, state);

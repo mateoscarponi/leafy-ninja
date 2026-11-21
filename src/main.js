@@ -155,6 +155,18 @@ async function boot() {
   // Otros jugadores en tiempo real (si hay servidor; si no, se juega solo).
   const mp = new Multiplayer({ scene, palette, url: multiplayerUrl(), hero });
   mp.onMe = (me) => ui.setNick(me);
+  mp.onTaken = () => ui.nickTaken();
+  // Música compartida: la sala dice qué tema suena y desde cuándo.
+  let roomMusic = null;
+  audio.awaitSync = !!multiplayerUrl();
+  mp.onMusic = (m) => {
+    roomMusic = m;
+    if (!m) return audio.syncTo(null);
+    if (!audio.tracks.length) return;
+    if (m.i == null || m.i >= audio.tracks.length) mp.music('start', audio.tracks.length);
+    else audio.syncTo(m.i, m.el);
+  };
+  audio.onEnded = (i) => mp.music('end', audio.tracks.length, i);
   mp.onChange = (n) => ui.setOnline(n + 1);
   ui.on('nick', (name) => mp.setNick(name));
 
@@ -193,7 +205,7 @@ async function boot() {
   ui.setSound(audio.enabled);
   // Temas de música: orden aleatorio en cada visita; el nombre va bajo el vinilo.
   audio.onTrack = (t) => ui.setTrack(t);
-  audio.loadTracks();
+  audio.loadTracks().then(() => roomMusic && mp.onMusic(roomMusic));
 
   // ── Pausa (Esc) ───────────────────────────────────────────────────────────
   function setPaused(on) {
@@ -206,6 +218,15 @@ async function boot() {
   }
   ui.on('resume', () => setPaused(false));
   ui.on('volume', (v) => audio.setMusicVolume(v));
+  // Anterior / siguiente: con sala, cambia el tema para todos; sin sala, solo acá.
+  const stepMusic = (dir) => {
+    const n = audio.tracks.length;
+    if (!n) return;
+    if (!mp.music(dir > 0 ? 'next' : 'prev', n)) audio.step(dir);
+    audio.click();
+  };
+  ui.on('next', () => stepMusic(1));
+  ui.on('prev', () => stepMusic(-1));
   ui.setMode('explore');
   document.body.dataset.mode = 'intro';
 
