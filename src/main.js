@@ -15,7 +15,6 @@ import { World, LAYOUT } from './world/World.js';
 import { Parkour } from './world/Parkour.js';
 import { Sky } from './world/Sky.js';
 import { Keycaps } from './world/Keycaps.js';
-import { Collectibles } from './world/Collectibles.js';
 import { Zones } from './world/Zones.js';
 import { WorksScreen } from './world/WorksScreen.js';
 import { blobTexture } from './world/textures.js';
@@ -105,7 +104,6 @@ async function boot() {
 
   const sky = new Sky(engine, palette, world.fireflyAreas);
   const keycaps = new Keycaps(scene, input, palette, audio);
-  const stars = new Collectibles(scene, world.stars, palette);
   const zones = new Zones(scene, world.zones);
   const screen = new WorksScreen(scene, world.screenAnchor, works, palette);
   const dust = new Particles(scene, { max: 200 });
@@ -173,7 +171,6 @@ async function boot() {
 
   controller.teleport(world.spots.spawn, Math.PI);
   hero.root.position.copy(controller.feet);
-  ui.setStars(stars.count, stars.total);
   ui.setCoins(parkour.coinCount, parkour.coinsTotal);
   ui.setSound(audio.enabled);
   ui.setMode('explore');
@@ -603,20 +600,9 @@ async function boot() {
       }
     }
 
-    // Estrellas y monedas.
+    // Monedas.
     heroCenter.copy(feet);
     heroCenter.y += 0.62;
-    const got = stars.update(dt, t, heroCenter);
-    if (got) {
-      audio.collect();
-      hero.express('love', 1.2);
-      sparks.emit({ position: got.group.position, count: 30, color: palette.accent2, intensity: 2.4, speed: 4, life: 0.7, size: 0.16, drag: 2.5 });
-      ui.setStars(stars.count, stars.total);
-      if (stars.count >= stars.total) {
-        ui.toast(copy.starsAll, `★ ${stars.total}/${stars.total}`, 'star');
-        quests.complete('stars');
-      }
-    }
     const coin = parkour.update(dt, t, feet, controller.grounded, heroCenter);
     if (coin) {
       audio.coin();
@@ -715,7 +701,7 @@ async function boot() {
 
   // Utilidades de depuración (solo en desarrollo; no entran en la build).
   if (import.meta.env.DEV) {
-    window.__mateo = { engine, world, controller, rig, hero, stars, quests, audio, input, router, ui, parkour, leaves, collision, banner, state, respawn };
+    window.__mateo = { engine, world, controller, rig, hero, quests, audio, input, router, ui, parkour, leaves, collision, banner, state, respawn };
     let clock = performance.now();
     // Avanza N frames de 1/60 s simulando teclas: __sim(60, { hold: ['ArrowUp'] })
     window.__sim = (frames, { hold = [], press = [], release = [] } = {}) => {

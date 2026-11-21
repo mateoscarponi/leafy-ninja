@@ -53,7 +53,7 @@ La cámara también gira sola, muy despacio, hacia atrás del personaje cuando c
 | El mini ninja | `src/player/Ninja.js` (cuerpo y animación) y `NinjaFace.js` (expresiones) |
 | La física y el "game feel" (velocidad, alturas de salto, coyote time) | `PHYS` en `src/player/Controller.js` |
 | Las hojas (cantidades, viento, tiempo en el piso) | `src/fx/Leaves.js` |
-| El mapa (islas, casa, estrellas, decoración) | `src/world/World.js` |
+| El mapa (islas, casa, decoración) | `src/world/World.js` |
 | Los árboles de bloques | `src/world/Voxels.js` |
 | El puesto de café | `src/world/CoffeeStand.js` |
 
@@ -81,14 +81,14 @@ src/
 ├── theme.js           ← TU PALETA
 ├── styles.css         ← interfaz
 ├── core/              ← motor, input, audio sintetizado, router, colisiones
-├── world/             ← mapa, parkour, vóxeles, café, cielo, teclas 3D, estrellas, zonas, pantalla
+├── world/             ← mapa, parkour, vóxeles, café, cielo, teclas 3D, zonas, pantalla
 ├── player/            ← personajes (ninja, robot), controlador físico y cámara
 ├── fx/                ← partículas, hojas, vapor y texto 3D de bloques
 ├── game/Quests.js     ← logros guardados en localStorage
 └── ui/UI.js           ← capa DOM
 ```
 
-El progreso (estrellas, quests, zonas, monedas, tutorial y sonido) se guarda en `localStorage` con claves `mateo.*`. Para empezar de cero, borralas desde las DevTools.
+El progreso (quests, zonas, monedas, tutorial y sonido) se guarda en `localStorage` con claves `mateo.*`. Para empezar de cero, borralas desde las DevTools.
 
 ## Licencias
 
