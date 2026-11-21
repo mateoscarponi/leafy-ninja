@@ -15,5 +15,10 @@
   },
   // Durable Objects con SQLite: los que entran en el plan gratuito.
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "workers_dev": true,
+  "routes": [
+    { "pattern": "leafyninja.com", "custom_domain": true },
+    { "pattern": "www.leafyninja.com", "custom_domain": true }
+  ],
   "observability": { "enabled": true }
 }
