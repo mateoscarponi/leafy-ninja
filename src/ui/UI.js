@@ -35,9 +35,8 @@ export class UI extends Emitter {
     this.isTouch = isTouch;
     document.body.classList.toggle('is-touch', isTouch);
 
-    // Encabezado: "Leafy Ninja ©26’".
+    // Encabezado: "Leafy Ninja".
     $('.logo-name').textContent = site.name;
-    $('.logo-year').textContent = site.year;
     $('.role').innerHTML = site.role.map((l) => `<span>${esc(l)}</span>`).join('');
     document.title = `${site.name} — ${site.role[0]}`;
 

@@ -812,7 +812,7 @@ async function boot() {
     else if (code === 'KeyP') ui.toggleStats();
   });
 
-  engine.on('stats', (s) => ui.setStats(`${engine.api} · ${engine.quality.name} · ${s.cpu.toFixed(1)} ms · ${s.fps} FPS`));
+  engine.on('stats', (s) => ui.setStats(`${s.cpu.toFixed(1)} ms · ${s.fps} FPS`));
 
   // ── Bucle principal ───────────────────────────────────────────────────────
   const prompt3D = new THREE.Vector3();

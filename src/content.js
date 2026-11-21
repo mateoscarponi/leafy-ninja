@@ -7,7 +7,7 @@ export const site = {
   name: 'Leafy Ninja',
   year: '26’',
   // Líneas debajo del logo (arriba a la izquierda).
-  role: ['Creative Developer', 'Web · 3D · Interactive'],
+  role: ['Built by Oak - Creative Development', 'Web · 3D · Interactive'],
   // Texto del cartel luminoso que flota sobre el mundo.
   neon: 'Leafy Ninja',
 };
