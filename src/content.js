@@ -16,6 +16,7 @@ export const site = {
 // Un objeto por proyecto. Campos:
 //   title, year, role, description, stack (lista), link (URL), repo (URL o ''),
 //   color (color de la pantalla del proyecto),
+//   video: opcional, el sitio animado en loop (lo graba scripts/record-works.mjs).
 //   cover: imagen opcional. Poné el archivo en /public/works/ y escribí
 //          '/works/mi-proyecto.jpg'. Si queda vacío, se genera una portada.
 export const works = [
@@ -31,6 +32,7 @@ export const works = [
     repo: '',
     color: '#DBAB52',
     cover: '/works/built-by-oak.jpg',
+    video: '/works/built-by-oak.mp4',
   },
   {
     id: 'pampa-rentals',
@@ -44,6 +46,7 @@ export const works = [
     repo: '',
     color: '#E0733A',
     cover: '/works/pampa-rentals.jpg',
+    video: '/works/pampa-rentals.mp4',
   },
   {
     id: 'meridian-medical',
@@ -57,6 +60,7 @@ export const works = [
     repo: '',
     color: '#6FA3C8',
     cover: '/works/meridian-medical.jpg',
+    video: '/works/meridian-medical.mp4',
   },
 ];
 

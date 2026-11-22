@@ -1088,7 +1088,7 @@ async function boot() {
       ui.placePrompt(((prompt3D.x + 1) / 2) * engine.width, ((1 - prompt3D.y) / 2) * engine.height);
     }
     keycaps.update(dt);
-    screen.update(dt, t);
+    screen.update(dt, t, camera);
     const dCoffee = Math.hypot(feet.x - spotCoffee.x, feet.z - spotCoffee.z);
     const coffeeNear = state.mode === 'coffee' ? 1 : THREE.MathUtils.clamp(1 - (dCoffee - 2) / 6, 0, 1);
     world.coffee.setNear(coffeeNear);
@@ -1157,7 +1157,7 @@ async function boot() {
 
   // Utilidades de depuración (solo en desarrollo; no entran en la build).
   if (import.meta.env.DEV) {
-    window.__mateo = { engine, world, controller, rig, hero, quests, audio, input, router, ui, parkour, leaves, collision, banner, state, respawn, lanternsFx, travel, tree, openBoard, closeBoard, mp, runClock, recordsBoard };
+    window.__mateo = { engine, world, controller, rig, hero, quests, audio, input, router, ui, parkour, leaves, collision, banner, state, respawn, lanternsFx, travel, tree, openBoard, closeBoard, mp, runClock, recordsBoard, screen };
     // Viaje directo a una zona (sin abrir el tablero): __travel(3)
     window.__travel = (level) => {
       state.mode = 'board';

@@ -21,6 +21,7 @@
     "three-mesh-bvh": "0.9.16"
   },
   "devDependencies": {
+    "mp4-muxer": "^5.2.2",
     "vite": "8.3.4",
     "wrangler": "^4.166.0"
   }

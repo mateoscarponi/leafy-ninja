@@ -51,9 +51,11 @@ export class WorksScreen {
           vec3 col = mix(b, a, m);
           float line = smoothstep(0.018, 0.0, abs(uv.x - edge)) * act;
           col += vec3(1.0, 0.72, 0.32) * line * 1.6;
-          col *= 0.95 + 0.05 * sin(uv.y * 1100.0 + uTime * 5.0);
+          // Líneas de monitor solo durante el cambio: quieto, el sitio se ve
+          // igual que en el navegador.
+          col *= 1.0 - act * (0.05 - 0.05 * sin(uv.y * 1100.0 + uTime * 5.0));
           vec2 q = uv - 0.5;
-          col *= 1.0 - dot(q, q) * 0.5;
+          col *= 1.0 - dot(q, q) * 0.12;
           gl_FragColor = vec4(col * uBright, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -69,6 +71,8 @@ export class WorksScreen {
     scene.add(mesh);
     this.mesh = mesh;
 
+    this.prevIndex = 0;
+    this._video(0);
     const first = this.textureFor(0);
     this.material.uniforms.tA.value = first;
     this.material.uniforms.tB.value = first;
@@ -92,6 +96,62 @@ export class WorksScreen {
       img.src = work.cover;
     }
     return tex;
+  }
+
+  // ── Video del sitio animado ────────────────────────────────────────────────
+  // La imagen fija (primer cuadro del video) se ve mientras carga; cuando el
+  // video ya está andando, la pantalla pasa a mostrarlo. Solo se reproduce el
+  // proyecto que está en pantalla, y solo con la cámara cerca.
+  _video(i) {
+    if (!this.videos) this.videos = new Map();
+    if (this.videos.has(i)) return this.videos.get(i);
+    const work = this.works[i];
+    if (!work.video) return null;
+    const el = document.createElement('video');
+    el.muted = true;
+    el.defaultMuted = true;
+    el.loop = true;
+    el.playsInline = true;
+    el.setAttribute('playsinline', '');
+    el.setAttribute('muted', '');
+    el.preload = 'auto';
+    el.crossOrigin = 'anonymous';
+    el.src = work.video;
+    const tex = new THREE.VideoTexture(el);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+    const entry = { el, tex, ready: false, playing: false };
+    el.addEventListener('playing', () => (entry.ready = true));
+    this.videos.set(i, entry);
+    return entry;
+  }
+
+  // Textura para mostrar el proyecto i: el video si ya anda, si no la imagen.
+  _tex(i) {
+    const v = this._video(i);
+    return v && v.ready ? v.tex : this.textureFor(i);
+  }
+
+  _playVideos(near) {
+    if (!this.videos) return;
+    const fading = this.material.uniforms.uProgress.value < 1;
+    for (const [i, v] of this.videos) {
+      const want = near && !document.hidden && (i === this.index || (fading && i === this.prevIndex));
+      if (want && !v.playing) {
+        v.playing = true;
+        v.el.play().catch(() => (v.playing = false));
+      } else if (!want && v.playing) {
+        v.playing = false;
+        v.el.pause();
+      }
+    }
+    // Cuando el video arranca, reemplaza a la imagen fija en la pantalla.
+    const u = this.material.uniforms;
+    for (const k of ['tA', 'tB']) {
+      for (const [i, v] of this.videos) if (v.ready && u[k].value === this.cache.get(i)) u[k].value = v.tex;
+    }
   }
 
   _draw(canvas, work, i, img) {
@@ -222,9 +282,14 @@ export class WorksScreen {
     i = ((i % n) + n) % n;
     if (i === this.index && !instant) return;
     const u = this.material.uniforms;
-    const next = this.textureFor(i);
+    // El video del proyecto que entra arranca desde el principio.
+    const v = this._video(i);
+    if (v && v.el.readyState > 0) v.el.currentTime = 0;
+    const next = this._tex(i);
     // Precargar la siguiente para que el cambio sea instantáneo.
     this.textureFor((i + 1) % n);
+    this._video((i + 1) % n);
+    this.prevIndex = this.index;
     if (instant) {
       u.tA.value = next;
       u.tB.value = next;
@@ -238,14 +303,19 @@ export class WorksScreen {
     this.autoTimer = 0;
   }
 
-  update(dt, t) {
+  update(dt, t, camera) {
     const u = this.material.uniforms;
     u.uTime.value = t;
     if (u.uProgress.value < 1) u.uProgress.value = Math.min(1, u.uProgress.value + dt * 1.5);
     if (this.auto) {
       this.autoTimer += dt;
-      if (this.autoTimer > 6) this.show(this.index + 1);
+      // Con video, se deja ver la vuelta completa antes de pasar al siguiente.
+      const v = this.videos?.get(this.index);
+      const hold = v && v.ready && v.el.duration ? v.el.duration : 6;
+      if (this.autoTimer > hold) this.show(this.index + 1);
     }
+    const near = !camera || camera.position.distanceTo(this.mesh.position) < 55;
+    this._playVideos(near);
   }
 }
 
