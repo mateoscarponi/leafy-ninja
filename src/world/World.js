@@ -456,7 +456,10 @@ export class World {
 
     const [px, , pz] = L(-4.3, 0, -4.0);
     this.spots.worksPresenter = new THREE.Vector3(px, 0.1, pz);
-    const [zx, , zz] = L(0, 0, 5.4);
+    // El círculo de "View Works" está justo donde queda parado el personaje al
+    // salir de Works, al costado izquierdo del cartel.
+    const zx = px;
+    const zz = pz;
     this.zones.push({ id: 'works', route: '/works', x: zx, z: zz, radius: 2.0, color: p.glow });
     this.avoid.push({ x: zx, z: zz, r: 2.4 });
 

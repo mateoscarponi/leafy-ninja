@@ -77,6 +77,11 @@ export class UI extends Emitter {
       this.emit('workStep', 1);
       e.currentTarget.blur();
     });
+    // Cruz del recuadro: otra forma de salir de Works, igual que Escape.
+    $('.works-close').addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      this.emit('navigate', '/');
+    });
 
     // About.
     $('.about-kicker').textContent = about.kicker;
