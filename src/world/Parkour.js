@@ -938,7 +938,7 @@ export class Parkour extends Emitter {
     // Rectángulos que dicen "esto es parte de la zona N".
     for (const plat of [...zone.route, ...(zone.bonus || [])]) {
       if (plat.move) continue;
-      this.platforms.push({ level, x: plat.x, z: plat.z, hx: plat.sx / 2, hz: plat.sz / 2, top: plat.top, goal: false, lantern: !!plat.lantern, switch: plat.switch });
+      this.platforms.push({ level, x: plat.x, z: plat.z, hx: plat.sx / 2, hz: plat.sz / 2, top: plat.top, goal: false, lantern: !!plat.lantern, switch: plat.switch, first: plat === zone.route[0] });
       if (plat.pad) L.pads.push({ x: plat.x, z: plat.z, y: plat.top + 0.8, radius: 1.05, height: plat.pad.height });
     }
     // La meta de una zona es el comienzo de la siguiente.
@@ -1768,9 +1768,11 @@ export class Parkour extends Emitter {
   // Devuelve la moneda recolectada en este frame (o null).
   update(dt, t, feet, grounded, center) {
     this.uFlagT.value = t;
+    if (!grounded) this.surface = null;
 
     if (grounded) {
       const surf = this._surfaceAt(feet);
+      this.surface = surf; // para el cronómetro de récords
       this.courseLevel = surf ? surf.level : 0;
       this.onGoalPad = !!(surf && surf.goal);
       this.onMover = !!(surf && surf.top !== undefined && surf.group);

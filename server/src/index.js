@@ -20,7 +20,25 @@ import { DurableObject } from 'cloudflare:workers';
 //                                                     'prev' | 'end' (terminó i)
 //    sala → cliente   { t:'m', i, el }                tema i, que empezó hace el ms
 //                     (también va en 'hi' como music): todos oyen lo mismo
+//
+//  Récords por zona (cronómetro):
+//    cliente → sala   { t:'rs', z }                   arranqué la zona z
+//                     { t:'rp' } / { t:'ru' }         pausa / sigo (el reloj se congela)
+//                     { t:'rx' }                      corrida cancelada (caída, viaje…)
+//                     { t:'rf', z, ms }               llegué a la bandera de z en ms
+//    sala → cliente   { t:'rr', z, ms, rank, ok }     resultado de mi corrida
+//                     { t:'rec', z, name, ms, board } récord nuevo (a todos)
+//                     'hi' también trae board: [{ name, ms } | null] por zona
+//  La sala cuenta el tiempo por su lado y rechaza los que no cierran.
+//  Los récords viven en un Durable Object aparte ("_records"), permanentes y
+//  compartidos por todas las salas.
 // ─────────────────────────────────────────────────────────────────────────────
+
+const ZONES = 6;
+const KEEP = 10; // mejores tiempos guardados por zona (el cartel muestra el 1.º)
+const MIN_RUN = 2500; // ms: ninguna zona se puede hacer más rápido que esto
+const MAX_RUN = 30 * 60 * 1000;
+const SLACK = 2500; // ms de tolerancia entre el reloj del navegador y el de la sala
 
 const MAX_PLAYERS = 30;
 const MAX_MSG = 600; // bytes; un estado normal ocupa ~150
@@ -50,7 +68,12 @@ export class Room extends DurableObject {
     this.last = new Map(); // id → último estado (solo memoria; se rehace solo)
   }
 
-  async fetch() {
+  async fetch(request) {
+    // Pedidos internos al Durable Object de récords (desde las salas).
+    const path = request ? new URL(request.url).pathname : '';
+    if (path === '/_records/get') return Response.json(await this._recBoard());
+    if (path === '/_records/submit') return Response.json(await this._recSubmit(await request.json()));
+
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     const sockets = this.ctx.getWebSockets();
@@ -78,7 +101,8 @@ export class Room extends DurableObject {
       return { id: p.id, name: p.name, color: p.color, s: this.last.get(p.id) || null };
     });
     const music = await this._music();
-    server.send(JSON.stringify({ t: 'hi', ...me, peers, music: music ? { i: music.i, el: Date.now() - music.at } : null }));
+    const board = await this._records('get');
+    server.send(JSON.stringify({ t: 'hi', ...me, peers, music: music ? { i: music.i, el: Date.now() - music.at } : null, board }));
     this._broadcast(server, { t: 'j', ...me });
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -130,6 +154,101 @@ export class Room extends DurableObject {
     }
   }
 
+  // ── Récords ────────────────────────────────────────────────────────────────
+  // En el Durable Object "_records": { "1": [{ name, ms, at }], … } ordenado.
+  async _recAll() {
+    if (!this.recs) this.recs = (await this.ctx.storage.get('records')) || {};
+    return this.recs;
+  }
+
+  async _recBoard() {
+    const all = await this._recAll();
+    const board = [];
+    for (let z = 1; z <= ZONES; z++) {
+      const top = all[z]?.[0];
+      board.push(top ? { name: top.name, ms: top.ms } : null);
+    }
+    return board;
+  }
+
+  async _recSubmit({ z, name, ms }) {
+    if (!(z >= 1 && z <= ZONES) || !Number.isFinite(ms)) return { rank: 0 };
+    const all = await this._recAll();
+    const list = all[z] || [];
+    // Un lugar por apodo: si ya estaba, solo se guarda si mejoró.
+    const key = name.toLowerCase();
+    const prev = list.findIndex((r) => r.name.toLowerCase() === key);
+    if (prev >= 0 && list[prev].ms <= ms) return { rank: 0, board: await this._recBoard() };
+    if (prev >= 0) list.splice(prev, 1);
+    // Empates: queda adelante el que lo hizo primero.
+    let i = list.findIndex((r) => r.ms > ms);
+    if (i < 0) i = list.length;
+    if (i >= KEEP) return { rank: 0, board: await this._recBoard() };
+    list.splice(i, 0, { name, ms, at: Date.now() });
+    all[z] = list.slice(0, KEEP);
+    await this.ctx.storage.put('records', all);
+    return { rank: i + 1, board: await this._recBoard() };
+  }
+
+  // Desde una sala: habla con el Durable Object de récords.
+  async _records(op, body) {
+    try {
+      const ns = this.env.ROOMS || this.env.ROOM;
+      const stub = ns.get(ns.idFromName('_records'));
+      const res = await stub.fetch(`https://records/_records/${op}`, body ? { method: 'POST', body: JSON.stringify(body) } : undefined);
+      return await res.json();
+    } catch {
+      return op === 'get' ? null : { rank: 0 };
+    }
+  }
+
+  async _runMessage(ws, me, msg, now) {
+    if (msg.t === 'rs') {
+      const z = msg.z | 0;
+      if (z < 1 || z > ZONES) return;
+      me.run = { z, at: now, paused: 0, pausedAt: 0 };
+    } else if (msg.t === 'rx') {
+      me.run = null;
+    } else if (msg.t === 'rp') {
+      if (me.run && !me.run.pausedAt) me.run.pausedAt = now;
+    } else if (msg.t === 'ru') {
+      if (me.run && me.run.pausedAt) {
+        me.run.paused += now - me.run.pausedAt;
+        me.run.pausedAt = 0;
+      }
+    } else if (msg.t === 'rf') {
+      const run = me.run;
+      me.run = null;
+      ws.serializeAttachment(me);
+      const z = msg.z | 0;
+      const ms = Math.round(Number(msg.ms));
+      if (!run || run.z !== z || !Number.isFinite(ms)) return;
+      // Tiempo que midió la sala (sin las pausas). El del navegador tiene que
+      // parecerse: si dice mucho menos de lo que pasó, no cuenta.
+      const real = now - run.at - run.paused;
+      const ok = ms >= MIN_RUN && ms <= MAX_RUN && ms >= real - SLACK && ms <= real + SLACK;
+      if (!ok) {
+        ws.send(JSON.stringify({ t: 'rr', z, ms, rank: 0, ok: false }));
+        return;
+      }
+      const res = await this._records('submit', { z, name: me.name, ms });
+      ws.send(JSON.stringify({ t: 'rr', z, ms, rank: res.rank || 0, ok: true }));
+      if (res.rank === 1) {
+        const text = JSON.stringify({ t: 'rec', z, name: me.name, ms, board: res.board });
+        for (const other of this.ctx.getWebSockets()) {
+          if (other.deserializeAttachment()?.gone) continue;
+          try {
+            other.send(text);
+          } catch {
+            /* conexión cerrándose */
+          }
+        }
+      }
+      return;
+    }
+    ws.serializeAttachment(me);
+  }
+
   async webSocketMessage(ws, message) {
     if (typeof message !== 'string' || message.length > MAX_MSG) return;
     const me = ws.deserializeAttachment();
@@ -143,6 +262,10 @@ export class Room extends DurableObject {
     }
     if (msg?.t === 'm') {
       await this._musicOp(msg);
+      return;
+    }
+    if (typeof msg?.t === 'string' && msg.t[0] === 'r' && msg.t.length === 2) {
+      await this._runMessage(ws, me, msg, now);
       return;
     }
     if (msg?.t === 'n') {

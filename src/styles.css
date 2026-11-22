@@ -1088,6 +1088,128 @@ body[data-mode='coffee'] .support-panel {
   gap: 6px;
   pointer-events: none;
 }
+/* Cronómetro de zona: pastilla chica arriba del disco. */
+.run-clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 4px 10px 4px 4px;
+  border-radius: 999px;
+  background: rgba(30, 22, 18, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 0.35s var(--ease),
+    transform 0.35s var(--ease),
+    background 0.3s var(--ease),
+    color 0.3s var(--ease);
+}
+.run-clock.on {
+  opacity: 1;
+  transform: none;
+}
+/* En celulares abajo a la derecha está el botón de saltar: el reloj va arriba
+   al centro, debajo de las secciones, lejos de los pulgares. */
+body.is-touch .run-clock {
+  position: fixed;
+  top: calc(var(--gutter) + 96px);
+  left: 50%;
+  transform: translate(-50%, -6px);
+}
+body.is-touch .run-clock.on {
+  transform: translate(-50%, 0);
+}
+.run-zone {
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  background: var(--accent);
+  color: #2c211a;
+}
+.run-icon {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  position: relative;
+  opacity: 0.8;
+}
+.run-icon::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 1px;
+  width: 1.5px;
+  height: 3.5px;
+  margin-left: -0.75px;
+  background: currentColor;
+  transform-origin: 50% 100%;
+  animation: run-hand 1s linear infinite;
+}
+.run-clock.done .run-icon::after {
+  animation: none;
+}
+@keyframes run-hand {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.run-tag:empty {
+  display: none;
+}
+.run-tag {
+  font-size: 9px;
+  letter-spacing: 0.12em;
+}
+.run-clock.done {
+  color: var(--accent-2);
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.run-clock.record {
+  background: var(--accent);
+  color: #2c211a;
+  animation: run-pop 0.6s var(--ease);
+}
+@keyframes run-pop {
+  40% {
+    transform: scale(1.12);
+  }
+}
+/* "Hall of fame": un 30 % más grande que el del tablero de viajes y con un
+   brillo dorado suave para que se lea bien sobre la madera. */
+.records .records-kicker {
+  font-size: 13px;
+  color: #ffd98c;
+  text-shadow:
+    0 1px 0 rgba(40, 20, 8, 0.7),
+    0 0 8px rgba(255, 210, 120, 0.55),
+    0 0 18px rgba(255, 190, 90, 0.35);
+}
+/* Panel de récords: el mismo cartel, grande. */
+.records-board {
+  width: min(620px, 100%);
+}
+.records-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 4px;
+  border-radius: 14px;
+  box-shadow:
+    0 3px 0 #3d2614,
+    0 10px 24px rgba(0, 0, 0, 0.3);
+}
 .sound-toggle {
   display: grid;
   place-items: center;

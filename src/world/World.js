@@ -8,6 +8,7 @@ import { voxelTree, voxelRock } from './Voxels.js';
 import { buildGreatOak } from './GreatOak.js';
 import { CoffeeStand } from './CoffeeStand.js';
 import { buildTravelTree } from './TravelTree.js';
+import { buildRecordsBoard } from './RecordsBoard.js';
 
 const TAU = Math.PI * 2;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -692,6 +693,8 @@ export class World {
     this.rock(6.8, -28.2 + 6.4, 0.8);
     // Árbol de las nubes: el tablero de viajes a las zonas conquistadas.
     this.travelTree = buildTravelTree(this);
+    // Cartel de récords: entre la torre de la zona 1 y el farol.
+    this.recordsBoard = buildRecordsBoard(this);
 
   }
 

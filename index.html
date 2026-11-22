@@ -119,6 +119,7 @@
       <div class="hud-stats" aria-hidden="true"></div>
 
       <div class="music-dock">
+        <p class="run-clock" aria-live="off"><span class="run-zone"></span><span class="run-icon" aria-hidden="true"></span><span class="run-time">0.000</span><span class="run-tag"></span></p>
         <button type="button" class="sound-toggle" aria-label="Toggle sound" aria-pressed="true">
           <span class="vinyl" aria-hidden="true"><span class="vinyl-disc"><span class="vinyl-label"></span></span><span class="vinyl-sheen"></span></span>
         </button>
@@ -160,6 +161,22 @@
           </header>
           <ol class="travel-zones"></ol>
           <p class="travel-foot"></p>
+        </section>
+      </div>
+
+      <!-- Cartel de récords visto de cerca (se abre desde el anillo frente al cartel). -->
+      <div class="travel records" hidden>
+        <section class="travel-board records-board" role="dialog" aria-modal="true" aria-labelledby="records-title">
+          <span class="travel-rope travel-rope-l" aria-hidden="true"></span>
+          <span class="travel-rope travel-rope-r" aria-hidden="true"></span>
+          <header class="travel-head">
+            <p class="travel-kicker records-kicker"></p>
+            <h2 class="travel-title records-title" id="records-title"></h2>
+            <p class="travel-text records-text"></p>
+            <button type="button" class="travel-close records-close" aria-label="Close"><span aria-hidden="true">✕</span></button>
+          </header>
+          <canvas class="records-canvas" width="1024" height="840" role="img"></canvas>
+          <p class="travel-foot records-foot"></p>
         </section>
       </div>
 

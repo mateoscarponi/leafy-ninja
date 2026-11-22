@@ -129,6 +129,7 @@ export const copy = {
     about: 'About me',
     coffee: 'Buy me a coffee',
     travel: 'Travel',
+    records: 'Records',
   },
   tutorial: [
     'Move with WASD or the arrow keys',
@@ -164,6 +165,20 @@ export const copy = {
     allText: 'The lanterns are flying for you!',
   },
   // Árbol de las nubes: tablero de viajes a las zonas ya alcanzadas.
+  records: {
+    kicker: 'Hall of fame',
+    title: 'Fastest ninjas',
+    text: 'Each zone is timed from its start to its flag. Fall and the clock resets. Beat a time and your name goes up in the leaderboard.',
+    board: 'RECORDS', // título del cartel
+    foot: 'FASTEST FROM START TO FLAG',
+    empty: 'Be the first',
+    close: 'Close',
+    hint: 'Esc to close',
+    hintTouch: 'Tap outside to close',
+    newRecord: 'NEW RECORD',
+    newBest: 'NEW BEST',
+    recordToast: 'New record',
+  },
   travel: {
     kicker: 'The Cloud Tree',
     title: 'Where to?',

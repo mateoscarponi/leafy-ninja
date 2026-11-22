@@ -188,10 +188,21 @@ export class Multiplayer {
     this.onChange = null; // (count) => void
     this.onTaken = null; // (apodo pedido) => void
     this.onMusic = null; // ({ i, el } | null) => void: tema de la sala
+    this.onBoard = null; // ([{ name, ms } | null]) => void: récords por zona
+    this.onRecord = null; // ({ z, name, ms }) => void: alguien hizo un récord
+    this.onRunResult = null; // ({ z, ms, rank, ok }) => void: mi corrida
   }
 
   get online() {
     return !!this.me && this.ws?.readyState === 1;
+  }
+
+  // Cronómetro: avisa a la sala ('rs' arranqué, 'rp'/'ru' pausa, 'rx' cancelé,
+  // 'rf' llegué). La sala mide por su lado y guarda los récords.
+  run(t, z, ms) {
+    if (!this.online) return false;
+    this.ws.send(JSON.stringify({ t, z, ms }));
+    return true;
   }
 
   // Música compartida: 'start' | 'next' | 'prev' | 'end'. Devuelve false sin sala.
@@ -253,6 +264,7 @@ export class Multiplayer {
       this.me = { id: m.id, name: m.name, color: m.color };
       this._myTag();
       this.onMusic?.(m.music || { i: null });
+      if (Array.isArray(m.board)) this.onBoard?.(m.board);
       const nick = savedNick();
       if (nick && nick !== m.name) this.ws.send(JSON.stringify({ t: 'n', name: nick }));
       for (const p of m.peers) {
@@ -274,7 +286,11 @@ export class Multiplayer {
         this._myTag();
       } else this.remotes.get(m.id)?.rename(m.name);
     } else if (m.t === 'm') this.onMusic?.(m);
-    else if (m.t === 'full') this.status = 'full';
+    else if (m.t === 'rr') this.onRunResult?.(m);
+    else if (m.t === 'rec') {
+      if (Array.isArray(m.board)) this.onBoard?.(m.board);
+      this.onRecord?.(m);
+    } else if (m.t === 'full') this.status = 'full';
   }
 
   _myTag() {

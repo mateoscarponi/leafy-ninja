@@ -1,4 +1,5 @@
 import { Emitter } from '../core/emitter.js';
+import { drawRecords, fmtTime } from '../world/RecordsBoard.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -150,6 +151,7 @@ export class UI extends Emitter {
     });
     this.flashEl = $('.flash');
     this._buildTravel(copy.travel);
+    this._buildRecords(copy.records);
     this._buildNick();
   }
 
@@ -343,6 +345,95 @@ export class UI extends Emitter {
     this.nickInput.placeholder = 'Nickname';
     if (document.activeElement !== this.nickInput) this.nickInput.value = name;
     this.nickForm.hidden = false;
+  }
+
+  // ── Récords: panel grande (desde el anillo del cartel) y cronómetro ─────────
+  _buildRecords(t) {
+    const root = document.querySelector('.records');
+    this.recordsCopy = t;
+    this.recordsEl = root;
+    this.recordsVisible = false;
+    this.recordsCanvas = root.querySelector('.records-canvas');
+    root.querySelector('.records-kicker').textContent = t.kicker;
+    root.querySelector('.records-title').textContent = t.title;
+    root.querySelector('.records-text').textContent = t.text;
+    root.querySelector('.records-foot').textContent = this.isTouch ? t.hintTouch : t.hint;
+    const close = root.querySelector('.records-close');
+    close.setAttribute('aria-label', t.close);
+    close.addEventListener('click', () => this.emit('travelClose'));
+    root.addEventListener('pointerdown', (e) => {
+      if (e.target === root) this.emit('travelClose');
+    });
+    this.runEl = document.querySelector('.run-clock');
+    this.runZone = this.runEl.querySelector('.run-zone');
+    this.runTime = this.runEl.querySelector('.run-time');
+    this.runTag = this.runEl.querySelector('.run-tag');
+  }
+
+  // info: lo mismo que el cartel (zones, board) + pb (mejores propios).
+  showRecords(info) {
+    clearTimeout(this._recordsTimer);
+    this.recordsInfo = info;
+    this._drawRecordsPanel();
+    this.recordsEl.classList.remove('closing');
+    this.recordsEl.hidden = false;
+    this.recordsVisible = true;
+    requestAnimationFrame(() => this.recordsEl.querySelector('.records-close').focus({ preventScroll: true }));
+  }
+
+  // Si el panel está abierto y llega un récord nuevo, se redibuja.
+  updateRecords(info) {
+    if (!this.recordsVisible) return;
+    Object.assign(this.recordsInfo, info);
+    this._drawRecordsPanel();
+  }
+
+  _drawRecordsPanel() {
+    const t = this.recordsCopy;
+    const i = this.recordsInfo;
+    drawRecords(this.recordsCanvas, { ...i, title: t.board, foot: t.foot, emptyText: t.empty });
+    const lines = i.zones.map((z, k) => `${k + 1}. ${z.name}: ${i.board[k] ? `${i.board[k].name}, ${fmtTime(i.board[k].ms)} s` : t.empty}`);
+    this.recordsCanvas.setAttribute('aria-label', lines.join('. '));
+  }
+
+  hideRecords() {
+    if (!this.recordsVisible) return;
+    this.recordsVisible = false;
+    this.recordsEl.classList.add('closing');
+    if (this.recordsEl.contains(document.activeElement)) document.activeElement.blur();
+    clearTimeout(this._recordsTimer);
+    this._recordsTimer = setTimeout(() => {
+      this.recordsEl.hidden = true;
+      this.recordsEl.classList.remove('closing');
+    }, 420);
+  }
+
+  // Cronómetro arriba del disco. state: 'run' | 'done' | 'record' | 'pb' | 'off'.
+  runClock(state, { zone, ms, flag } = {}) {
+    const el = this.runEl;
+    clearTimeout(this._runTimer);
+    if (state === 'off') {
+      el.classList.remove('on');
+      return;
+    }
+    if (zone) {
+      this.runZone.textContent = `Z${zone}`;
+      if (flag) {
+        this.runZone.style.background = flag[0];
+        this.runZone.style.color = flag[1];
+      }
+    }
+    if (ms != null) this.runTime.textContent = fmtTime(ms);
+    el.classList.add('on');
+    el.classList.toggle('done', state === 'done' || state === 'pb' || state === 'record');
+    el.classList.toggle('record', state === 'record');
+    this.runTag.textContent = state === 'record' ? this.recordsCopy.newRecord : state === 'pb' ? this.recordsCopy.newBest : '';
+    if (state !== 'run') this._runTimer = setTimeout(() => el.classList.remove('on'), state === 'record' ? 5000 : 3500);
+  }
+
+  // Cada cuadro mientras corre (solo el número: barato).
+  runTick(ms) {
+    this.runTime.textContent = fmtTime(ms);
   }
 
   _buildTravel(t) {

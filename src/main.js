@@ -29,6 +29,7 @@ import { Controller, PHYS } from './player/Controller.js';
 import { CameraRig } from './player/CameraRig.js';
 import { Quests } from './game/Quests.js';
 import { CloudTravel } from './game/CloudTravel.js';
+import { RunClock } from './core/RunClock.js';
 import { UI } from './ui/UI.js';
 import { Multiplayer, multiplayerUrl } from './net/Multiplayer.js';
 
@@ -211,6 +212,8 @@ async function boot() {
   function setPaused(on) {
     if (state.paused === on) return;
     state.paused = on;
+    // El cronómetro se congela: la sala también descuenta la pausa.
+    if (runClock?.state === 'running') mp.run(on ? 'rp' : 'ru');
     input.reset();
     if (on) ride?.set(0); // en pausa el viento del vuelo se calla
     ui.showPause(on, audio.volume);
@@ -350,6 +353,7 @@ async function boot() {
   // Reaparición: en el parkour, en el último checkpoint de esa zona; en
   // cualquier otro lado, cerca de donde se cayó.
   function respawn() {
+    runClock.cancel(); // caerse reinicia el reloj de la zona
     const level = parkour.courseLevel;
     if (level > 0) {
       const cp = parkour.checkpointFor(level);
@@ -486,6 +490,93 @@ async function boot() {
   }
   syncTreeBoard();
 
+  // ── Récords por zona ──────────────────────────────────────────────────────
+  // El cartel muestra el récord de cada zona (lo guarda la sala, para siempre)
+  // y el cronómetro mide la vuelta en curso.
+  const recordsBoard = world.recordsBoard;
+  const recCopy = copy.records;
+  let roomBoard = Array.from({ length: parkour.total }, () => null);
+  const PB_KEY = 'mateo.dev:pb';
+  const myBest = (() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(PB_KEY) || '{}');
+      return v && typeof v === 'object' ? v : {};
+    } catch {
+      return {};
+    }
+  })();
+  const recordZones = () =>
+    Array.from({ length: parkour.total }, (_, i) => ({ name: copy.travel.zones[i] || `${copy.travel.zoneLabel} ${i + 1}`, flag: parkour.zoneFlag(i + 1) }));
+  const zoneName = (z) => recordZones()[z - 1]?.name || `${z}`;
+  const recordsInfo = () => ({
+    zones: recordZones(),
+    board: roomBoard,
+    pb: Array.from({ length: parkour.total }, (_, i) => myBest[i + 1] ?? null),
+  });
+  const drawSign = () => recordsBoard.set({ zones: recordZones(), board: roomBoard, title: recCopy.board, foot: recCopy.foot, emptyText: recCopy.empty });
+  drawSign();
+  // Las fuentes cargan después: se redibuja con la tipografía buena.
+  document.fonts?.ready.then(drawSign);
+
+  mp.onBoard = (board) => {
+    roomBoard = Array.from({ length: parkour.total }, (_, i) => board[i] || null);
+    recordsBoard.set({ board: roomBoard });
+    ui.updateRecords({ board: roomBoard });
+  };
+  mp.onRecord = ({ z, name, ms }) => {
+    recordsBoard.celebrate(z);
+    sparks.emit({ position: recordsBoard.center, count: 40, color: palette.accent2, intensity: 2.4, speed: 3.4, spread: 1, up: 1.6, life: 0.9, size: 0.14, gravity: 1.5, drag: 2 });
+    // El que lo hizo ya lo ve en su cronómetro; los demás, en un aviso.
+    if (!(mp.me && name === mp.me.name)) ui.toast(`${recCopy.recordToast} · ${zoneName(z)}`, `${name} · ${(ms / 1000).toFixed(3)}s`);
+  };
+
+  const runClock = new RunClock(parkour.total);
+  runClock.on('start', (z) => {
+    mp.run('rs', z);
+    ui.runClock('run', { zone: z, ms: 0, flag: parkour.zoneFlag(z) });
+  });
+  runClock.on('cancel', () => {
+    mp.run('rx');
+    ui.runClock('off');
+  });
+  runClock.on('finish', (z, ms) => {
+    mp.run('rf', z, ms);
+    const best = myBest[z] == null || ms < myBest[z];
+    if (best) {
+      myBest[z] = ms;
+      try {
+        localStorage.setItem(PB_KEY, JSON.stringify(myBest));
+      } catch {
+        /* sin almacenamiento */
+      }
+      ui.updateRecords({ pb: recordsInfo().pb });
+    }
+    ui.runClock(best ? 'pb' : 'done', { zone: z, ms });
+  });
+  mp.onRunResult = ({ z, ms, rank, ok }) => {
+    if (!ok || rank !== 1) return;
+    ui.runClock('record', { zone: z, ms });
+    ui.toast(`${recCopy.newRecord} · ${zoneName(z)}`, `${(ms / 1000).toFixed(3)}s`);
+    audio.quest();
+  };
+
+  // Mirar el cartel de cerca (anillo frente al cartel): mismo modo que el
+  // tablero de viajes, con su propio panel.
+  function openRecords() {
+    if (state.mode !== 'explore' || travel.busy) return;
+    state.mode = 'board';
+    state.boardKind = 'records';
+    ui.hidePrompt();
+    input.reset();
+    controller.enabled = false;
+    const f = controller.feet;
+    const c = recordsBoard.center;
+    controller.lookAtYaw = Math.atan2(c.x - f.x, c.z - f.z);
+    ui.setMode('board');
+    ui.showRecords(recordsInfo());
+    audio.boardOpen();
+  }
+
   function openBoard() {
     if (state.mode !== 'explore' || travel.busy) return;
     state.mode = 'board';
@@ -503,7 +594,9 @@ async function boot() {
 
   function closeBoard(toExplore = true) {
     if (state.mode !== 'board') return;
+    state.boardKind = null;
     ui.hideTravel();
+    ui.hideRecords();
     audio.boardClose();
     if (toExplore) enterExplore();
   }
@@ -762,6 +855,7 @@ async function boot() {
   const interact = () => {
     if (state.mode !== 'explore' || !state.activeZone) return;
     if (state.activeZone.action === 'travel') openBoard();
+    else if (state.activeZone.action === 'records') openRecords();
     else router.go(state.activeZone.route);
   };
   ui.on('interact', interact);
@@ -783,6 +877,11 @@ async function boot() {
       return;
     }
     // Tablero de viajes: flechas para elegir, Enter/Espacio para viajar.
+    if (state.mode === 'board' && state.boardKind === 'records') {
+      if (code === 'Escape' || code === 'KeyE' || code === 'Enter' || code === 'Space') closeBoard();
+      else if (code === 'KeyM') ui.emit('sound');
+      return;
+    }
     if (state.mode === 'board') {
       if (code === 'Escape' || code === 'KeyE') closeBoard();
       else if (code === 'ArrowLeft' || code === 'KeyA') ui.travelMove(-1, 0);
@@ -938,6 +1037,13 @@ async function boot() {
     heroCenter.copy(feet);
     heroCenter.y += 0.62;
     const coin = parkour.update(dt, t, feet, controller.grounded, heroCenter);
+
+    // Cronómetro de zona: solo explorando a pie (viajar o irse lo cancela).
+    if (state.started && state.mode === 'explore' && !riding) {
+      const onGrass = controller.grounded && !parkour.surface && parkour.courseLevel === 0 && feet.y < 1 && (feet.x - play.x) ** 2 + (feet.z - play.z) ** 2 < (play.r + 1) ** 2;
+      runClock.update(dt, { grounded: controller.grounded, surf: parkour.surface, ground: onGrass, feet });
+      if (runClock.state === 'running') ui.runTick(runClock.ms);
+    } else if (runClock.state !== 'idle') runClock.cancel();
     if (coin) {
       audio.coin();
       feetPos.set(coin.x, coin.y, coin.z);
@@ -974,7 +1080,7 @@ async function boot() {
     // Mundo.
     zones.update(dt, t, feet, state.mode === 'explore' && state.started);
     if (ui.promptVisible && state.activeZone) {
-      prompt3D.set(state.activeZone.x, 2.7, state.activeZone.z).project(camera);
+      prompt3D.set(state.activeZone.x, state.activeZone.promptY ?? 2.7, state.activeZone.z).project(camera);
       ui.placePrompt(((prompt3D.x + 1) / 2) * engine.width, ((1 - prompt3D.y) / 2) * engine.height);
     }
     keycaps.update(dt);
@@ -997,6 +1103,7 @@ async function boot() {
     leaves.update(dt, t, leafCtx);
     windFx.update(dt, t);
     lanternsFx.update(dt, t);
+    recordsBoard.update(dt);
 
     // Cámara.
     if (state.mode === 'intro') {
@@ -1046,7 +1153,7 @@ async function boot() {
 
   // Utilidades de depuración (solo en desarrollo; no entran en la build).
   if (import.meta.env.DEV) {
-    window.__mateo = { engine, world, controller, rig, hero, quests, audio, input, router, ui, parkour, leaves, collision, banner, state, respawn, lanternsFx, travel, tree, openBoard, closeBoard, mp };
+    window.__mateo = { engine, world, controller, rig, hero, quests, audio, input, router, ui, parkour, leaves, collision, banner, state, respawn, lanternsFx, travel, tree, openBoard, closeBoard, mp, runClock, recordsBoard };
     // Viaje directo a una zona (sin abrir el tablero): __travel(3)
     window.__travel = (level) => {
       state.mode = 'board';
