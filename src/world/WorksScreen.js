@@ -1,8 +1,12 @@
 import * as THREE from 'three';
 import { makeCanvas, canvasTexture, roundRect, FONT_DISPLAY, FONT_BODY, FONT_MONO } from './textures.js';
 
+// W × H es el tamaño con el que se diseña la portada generada; el canvas es
+// más grande (1920 × 1080) para que la captura del sitio se vea nítida.
 const W = 1280;
 const H = 720;
+const CW = 1920;
+const CH = 1080;
 
 // Pantalla gigante de la isla Works. Cada proyecto se dibuja en un canvas y
 // el cambio entre proyectos usa un barrido con glitch en un shader.
@@ -72,7 +76,7 @@ export class WorksScreen {
 
   textureFor(i) {
     if (this.cache.has(i)) return this.cache.get(i);
-    const canvas = makeCanvas(W, H);
+    const canvas = makeCanvas(CW, CH);
     const tex = canvasTexture(canvas, { anisotropy: 8 });
     this.cache.set(i, tex);
     const work = this.works[i];
@@ -94,6 +98,16 @@ export class WorksScreen {
     const ctx = canvas.getContext('2d');
     const p = this.palette;
     const accent = work.color || p.accent;
+
+    // Con captura: el inicio del sitio ocupa la pantalla entera, sin nada
+    // encima (el título y la descripción están en el panel de al lado).
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (img) {
+      const s = Math.max(CW / img.width, CH / img.height);
+      ctx.drawImage(img, 0, 0, CW / s, CH / s, 0, 0, CW, CH);
+      return;
+    }
+    ctx.setTransform(CW / W, 0, 0, CH / H, 0, 0);
 
     // Fondo: degradé + "auroras" del color del proyecto.
     const bg = ctx.createLinearGradient(0, 0, W, H);

@@ -30,11 +30,15 @@ import { CameraRig } from './player/CameraRig.js';
 import { Quests } from './game/Quests.js';
 import { CloudTravel } from './game/CloudTravel.js';
 import { RunClock } from './core/RunClock.js';
+import { blockZoom } from './core/NoZoom.js';
 import { UI } from './ui/UI.js';
 import { Multiplayer, multiplayerUrl } from './net/Multiplayer.js';
 
 applyCssVars();
 const isTouch = window.matchMedia('(pointer: coarse)').matches;
+// También en iPad con teclado y trackpad (no cuenta como "táctil" pero se
+// puede pellizcar igual).
+if (isTouch || navigator.maxTouchPoints > 0) blockZoom();
 const ui = new UI({ site, works, about, support, copy, isTouch });
 ui.loaderProgress(0.08, copy.loading);
 
