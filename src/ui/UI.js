@@ -39,7 +39,7 @@ export class UI extends Emitter {
     // Encabezado: "Leafy Ninja".
     $('.logo-name').textContent = site.name;
     $('.role').innerHTML = site.role.map((l) => `<span>${esc(l)}</span>`).join('');
-    document.title = `${site.name} — ${site.role[0]}`;
+    document.title = `${site.name} | ${site.role[0]}`;
 
     // Navegación.
     this.navButtons = [...document.querySelectorAll('[data-route]')];
