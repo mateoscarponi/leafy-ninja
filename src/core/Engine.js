@@ -118,16 +118,32 @@ export class Engine extends Emitter {
       const hp = bloom.materialHighPassFilter;
       hp.fragmentShader = hp.fragmentShader.replace(
         'vec4 texel = texture2D( tDiffuse, vUv );',
-        'vec4 texel = texture2D( tDiffuse, vUv );\n\t\t\tif ( any( isnan( texel ) ) || any( isinf( texel ) ) ) texel = vec4( 0.0 );\n\t\t\ttexel = clamp( texel, 0.0, 64.0 );',
+        'vec4 texel = texture2D( tDiffuse, vUv );\n\t\t\tif ( any( isnan( texel ) ) || any( isinf( texel ) ) ) texel = vec4( 0.0 );\n\t\t\ttexel = clamp( texel, 0.0, 64.0 );\n\t\t\ttexel.rgb *= clamp( texel.a, 0.0, 1.0 );',
       );
       hp.needsUpdate = true;
+      // La pantalla de Works escribe alfa 0 (ver SCREEN_MARK): esos píxeles no
+      // brillan (arriba) y el halo del bloom no toca ese alfa al sumarse.
+      const bm = bloom.blendMaterial;
+      bm.blending = THREE.CustomBlending;
+      bm.blendEquation = THREE.AddEquation;
+      bm.blendSrc = THREE.OneFactor;
+      bm.blendDst = THREE.OneFactor;
+      bm.blendSrcAlpha = THREE.ZeroFactor;
+      bm.blendDstAlpha = THREE.OneFactor;
       // El bloom trabaja en píxeles CSS (no en píxeles del dispositivo): mismo
       // look y bastante menos costo en pantallas de alta densidad.
       const setSize = bloom.setSize.bind(bloom);
       bloom.setSize = (w, h) => setSize(Math.max(2, Math.round((w / this.dpr) * q.bloomScale)), Math.max(2, Math.round((h / this.dpr) * q.bloomScale)));
       bloom.setSize(this.width * this.dpr, this.height * this.dpr);
       composer.addPass(bloom);
-      composer.addPass(new OutputPass());
+      // Paso final: tone mapping para el mundo, pero los píxeles marcados
+      // (alfa 0, la pantalla de Works) salen con su color original, así el
+      // sitio se ve igual que en el navegador y no lavado hacia el blanco.
+      const out = new OutputPass();
+      out.material.fragmentShader = out.material.fragmentShader
+        .replace('gl_FragColor = texture2D( tDiffuse, vUv );', 'vec4 src = texture2D( tDiffuse, vUv );\n\t\t\tgl_FragColor = src;')
+        .replace('// color space', 'gl_FragColor.rgb = mix( clamp( src.rgb, 0.0, 1.0 ), gl_FragColor.rgb, clamp( src.a, 0.0, 1.0 ) );\n\t\t\tgl_FragColor.a = 1.0;\n\n\t\t\t// color space');
+      composer.addPass(out);
       this.composer = composer;
       this.bloom = bloom;
     }

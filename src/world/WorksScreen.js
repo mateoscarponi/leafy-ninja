@@ -25,8 +25,15 @@ export class WorksScreen {
         tB: { value: null },
         uProgress: { value: 1 },
         uTime: { value: 0 },
-        uBright: { value: 0.9 },
+        uBright: { value: 1 },
+        // 1 si tA / tB es video: three.js guarda los videos sin decodificar
+        // el sRGB y solo sus materiales propios lo hacen; acá va a mano.
+        uVidA: { value: 0 },
+        uVidB: { value: 0 },
       },
+      // El sitio se muestra con sus colores reales: sin tone mapping y con
+      // alfa 0, la marca que el Engine usa para dejarlo fuera del bloom.
+      toneMapped: false,
       vertexShader: /* glsl */ `
         varying vec2 vUv;
         void main() {
@@ -35,7 +42,7 @@ export class WorksScreen {
         }`,
       fragmentShader: /* glsl */ `
         uniform sampler2D tA, tB;
-        uniform float uProgress, uTime, uBright;
+        uniform float uProgress, uTime, uBright, uVidA, uVidB;
         varying vec2 vUv;
         float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         void main() {
@@ -46,8 +53,10 @@ export class WorksScreen {
           float g = (hash(vec2(band, floor(uTime * 24.0))) - 0.5) * 0.05 * act;
           float edge = p * 1.3 - 0.15;
           float m = smoothstep(edge - 0.12, edge, uv.x + (hash(vec2(band, 7.0)) - 0.5) * 0.1 * act);
-          vec3 a = texture2D(tA, uv + vec2(g, 0.0)).rgb;
-          vec3 b = texture2D(tB, uv - vec2(g, 0.0)).rgb;
+          vec4 ta = texture2D(tA, uv + vec2(g, 0.0));
+          vec4 tb = texture2D(tB, uv - vec2(g, 0.0));
+          vec3 a = mix(ta.rgb, sRGBTransferEOTF(ta).rgb, uVidA);
+          vec3 b = mix(tb.rgb, sRGBTransferEOTF(tb).rgb, uVidB);
           vec3 col = mix(b, a, m);
           float line = smoothstep(0.018, 0.0, abs(uv.x - edge)) * act;
           col += vec3(1.0, 0.72, 0.32) * line * 1.6;
@@ -55,8 +64,8 @@ export class WorksScreen {
           // igual que en el navegador.
           col *= 1.0 - act * (0.05 - 0.05 * sin(uv.y * 1100.0 + uTime * 5.0));
           vec2 q = uv - 0.5;
-          col *= 1.0 - dot(q, q) * 0.12;
-          gl_FragColor = vec4(col * uBright, 1.0);
+          col *= 1.0 - dot(q, q) * 0.12 * act;
+          gl_FragColor = vec4(col * uBright, 0.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -316,6 +325,8 @@ export class WorksScreen {
     }
     const near = !camera || camera.position.distanceTo(this.mesh.position) < 55;
     this._playVideos(near);
+    u.uVidA.value = u.tA.value?.isVideoTexture ? 1 : 0;
+    u.uVidB.value = u.tB.value?.isVideoTexture ? 1 : 0;
   }
 }
 

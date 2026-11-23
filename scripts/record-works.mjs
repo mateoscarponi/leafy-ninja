@@ -25,7 +25,10 @@ const SITES = [
   // search: entre qué segundos buscar el punto donde la animación se repite.
   // Las hojas caen al azar: ahí no hay repetición y se usa un fundido largo.
   // Las hojas cambian en cada cuadro: con calidad 28 pesa un tercio y casi no se nota.
-  { name: 'built-by-oak', url: 'https://www.builtbyoak.com/', warm: 5, seconds: 12, fade: 2, qp: 28 },
+  // ready: el roble lo arma un worker en segundo plano y con el reloj virtual
+  // en pausa nunca termina (así salió un video sin árbol, sólo fondo claro).
+  // Se carga en tiempo real hasta que el árbol aparece en pantalla.
+  { name: 'built-by-oak', url: 'https://www.builtbyoak.com/', warm: 5, seconds: 12, fade: 2, qp: 28, ready: 'tree' },
   { name: 'pampa-rentals', url: 'https://pamparentals.com/', warm: 3, seconds: 12, fade: 1.5, search: [8, 20] },
   // La columna da una vuelta cada 19,6 s (rotation.x += delta * 0.32 en el sitio).
   { name: 'meridian-medical', url: 'https://meridianmedical.vercel.app/', warm: 6, seconds: 19.635, fade: 1.5 },
@@ -90,6 +93,10 @@ async function record(site) {
   const c = await launch(9370);
   await c.send('Page.enable');
   await c.send('Emulation.setDeviceMetricsOverride', { width: WIDTH, height: HEIGHT, deviceScaleFactor: SCALE, mobile: false });
+  if (site.ready === 'tree') {
+    await loadUntilTree(c, site);
+    return capture(c, site);
+  }
   // Desde el arranque, la página corre con tiempo virtual (en pausa).
   await c.send('Emulation.setVirtualTimePolicy', { policy: 'pause' });
   await limit(c.send('Page.navigate', { url: site.url }), 20000, 'abrir la página');
@@ -104,12 +111,105 @@ async function record(site) {
     await advance(c, 250);
   }
   await advance(c, 500);
+  return capture(c, site);
+}
 
+// Parte de la pantalla (lado derecho, donde está el roble) con color oscuro:
+// tronco, ramas y copa. Con el fondo claro solo, da casi 0.
+async function treeShare(c) {
+  const { data } = await limit(c.send('Page.captureScreenshot', { format: 'jpeg', quality: 70 }), 15000, 'captura de control');
+  return c.evaluate(`(async () => {
+    const bin = atob(${JSON.stringify(data)});
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
+    const w = 160, h = 90, x0 = 90;
+    const ctx = new OffscreenCanvas(w, h).getContext('2d');
+    ctx.drawImage(bmp, 0, 0, w, h);
+    const d = ctx.getImageData(x0, 0, w - x0, h).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] < 560) n++;
+    return n / (d.length / 4);
+  })()`);
+}
+
+// Reloj propio de la grabación, inyectado antes que cualquier script del
+// sitio: performance.now, Date.now y requestAnimationFrame pasan por acá.
+// Mientras carga corre en tiempo real (así el worker arma el árbol); después
+// __rec.start() lo congela y __rec.step(ms) avanza exactamente ese tiempo y
+// corre un cuadro de animación. Así las hojas caen a su velocidad real.
+const CLOCK = `(() => {
+  const realNow = performance.now.bind(performance);
+  const realRaf = window.requestAnimationFrame.bind(window);
+  const realCancel = window.cancelAnimationFrame.bind(window);
+  const epoch = Date.now() - realNow();
+  let manual = false, t = 0, nextId = 1e6;
+  let queue = new Map();
+  const now = () => (manual ? t : realNow());
+  performance.now = now;
+  Date.now = () => Math.round(epoch + now());
+  window.requestAnimationFrame = (cb) => {
+    if (manual) { const id = nextId++; queue.set(id, cb); return id; }
+    return realRaf(() => {
+      if (manual) { queue.set(nextId++, cb); return; }
+      cb(realNow());
+    });
+  };
+  window.cancelAnimationFrame = (id) => { queue.delete(id); realCancel(id); };
+  window.__rec = {
+    // Espera dos cuadros reales: los pedidos pendientes pasan a la cola manual.
+    start() { t = realNow(); manual = true; return new Promise((r) => realRaf(() => realRaf(() => r(queue.size)))); },
+    step(ms) {
+      t += ms;
+      const list = [...queue.values()];
+      queue = new Map();
+      for (const cb of list) { try { cb(t); } catch (e) { console.error(e); } }
+      return list.length;
+    },
+  };
+})();`;
+
+// Sin barra de scroll: aunque Chrome sin interfaz no la dibuja, el sitio
+// le reservaba el lugar y quedaba una franja vacía de 15 px a la derecha.
+const NO_SCROLLBAR = `(() => {
+  const css = 'html,body{scrollbar-width:none!important;scrollbar-gutter:auto!important}::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}';
+  const add = () => { const st = document.createElement('style'); st.textContent = css; (document.head || document.documentElement).appendChild(st); };
+  if (document.documentElement) add(); else document.addEventListener('DOMContentLoaded', add);
+})();`;
+
+// Carga en tiempo real (los workers terminan) hasta ver el árbol dos veces
+// seguidas, y recién ahí congela el reloj para grabar.
+async function loadUntilTree(c, site) {
+  await c.send('Page.addScriptToEvaluateOnNewDocument', { source: CLOCK });
+  await c.send('Page.addScriptToEvaluateOnNewDocument', { source: NO_SCROLLBAR });
+  await limit(c.send('Page.navigate', { url: site.url }), 20000, 'abrir la página');
+  console.log(site.name, 'cargando en tiempo real hasta que aparezca el árbol…');
+  let hits = 0;
+  let share = 0;
+  for (let t = 0; t < 60 && hits < 2; t++) {
+    await wait(1000);
+    share = await treeShare(c).catch(() => 0);
+    hits = share > 0.15 ? hits + 1 : 0;
+    console.log(`  ${t + 1}s: ${(share * 100).toFixed(1)}% oscuro`);
+  }
+  if (hits < 2) throw new Error(`${site.name}: el árbol no apareció (${(share * 100).toFixed(1)}% oscuro). No se graba un video sin árbol.`);
+  await limit(c.evaluate("document.fonts.ready.then(() => true)"), 10000, 'fuentes');
+  // Deja terminar las entradas animadas (título, hojas) antes de grabar.
+  await wait(site.warm * 1000);
+  console.log(site.name, `árbol listo (${(share * 100).toFixed(0)}% de la zona)`);
+  await c.evaluate('__rec.start()');
+}
+
+async function capture(c, site) {
   const total = Math.round(((site.search ? site.search[1] : site.seconds) + site.fade) * FPS + 3);
   const frames = [];
   const started = Date.now();
   for (let i = 0; i < total; i++) {
-    await advance(c, 1000 / FPS);
+    if (site.ready === 'tree') {
+      // Dos pasos de 1/60 s por cuadro: como un monitor de 60 Hz.
+      const n = await c.evaluate(`__rec.step(${1000 / FPS / 2}) + __rec.step(${1000 / FPS / 2})`);
+      if (i === 0 && !n) throw new Error('el sitio no pidió cuadros de animación');
+    } else await advance(c, 1000 / FPS);
     const { data } = await limit(c.send('Page.captureScreenshot', { format: 'jpeg', quality: 94, optimizeForSpeed: false }), 30000, `captura ${i}`);
     frames.push(Buffer.from(data, 'base64'));
     if (i % 60 === 0) console.log(site.name, 'cuadro', i, '/', total);
