@@ -69,21 +69,23 @@ export const about = {
   kicker: 'About',
   title: 'Hi, I’m Mateo.',
   paragraphs: [
-    'Space for your bio: who you are, where you are based and what kind of work you love to do. Keep it short and personal.',
-    'Second paragraph: your experience, the teams or clients you worked with, and what you are looking for right now.',
-    'Third paragraph (optional): what you do outside of code — the things that shape how you build.',
+    'I’m the founder of Built by Oak, a software and applied AI studio. We design, build and ship websites, 3D experiences and AI automations for businesses, and clients work directly with the developers, from strategy to launch.',
+    'Leafy Ninja is an indie 3D game that runs in any browser, and the place where I learn game design by building. I made it from scratch at Built by Oak, from the level layout to the physics, the collisions and the visual effects. It adapts its quality to each device and was tuned by measuring GPU cost, so it stays smooth on an everyday phone.',
+    'Explore the floating islands, collect coins and complete quests. Bunch of zones to climb, from the starting towers, to the Oak Tree and a festival of lanterns, each with checkpoints and a clock from start to flag. Beat a time and your name goes up on the leaderboard. If other players are online, you’ll see them running next to you in real time.',
+    'Based in New York, originally from Córdoba, Argentina. Bilingual in English and Spanish.',
   ],
-  skills: ['JavaScript / TypeScript', 'three.js · WebGL', 'React', 'Node.js', 'GLSL', 'UI / Motion'],
+  skills: ['JavaScript / TypeScript', 'Three.js · WebGL', 'Next.js · React', 'Node.js', 'Python', 'C++17'],
+  // "How it's built": las herramientas del juego (columna izquierda = área).
   experience: [
-    { when: '2025 — Now', what: 'Role · Company' },
-    { when: '2023 — 2025', what: 'Role · Company' },
-    { when: '2021 — 2023', what: 'Role · Company' },
+    { when: '3D', what: 'Three.js · WebGL' },
+    { when: 'Physics', what: 'Three Mesh BVH Collisions' },
+    { when: 'Multiplayer', what: 'WebSockets · Cloudflare' },
+    { when: 'Build', what: 'JavaScript · Vite' },
   ],
   links: [
-    { label: 'Email', href: 'mailto:hello@example.com' },
-    { label: 'GitHub', href: 'https://github.com/' },
-    { label: 'LinkedIn', href: 'https://www.linkedin.com/' },
-    { label: 'X', href: 'https://x.com/' },
+    { label: 'Built by Oak', href: 'https://www.builtbyoak.com' },
+    { label: 'LinkedIn', href: 'https://www.linkedin.com/in/mateogscarponi/' },
+    { label: 'GitHub', href: 'https://github.com/mateoscarponi' },
   ],
 };
 
