@@ -7,3 +7,5 @@ Thumbs.db
 .wrangler/
 .deploy/
 server/.wrangler/
+.claude/
+public/music/

@@ -1,16 +1,10 @@
-// Audio con WebAudio. Los efectos se sintetizan. La música son temas en
-// /music (lista en tracks.json, orden aleatorio en cada visita); si no hay
-// temas, suena la música ambiente generativa de siempre.
+// Todo el audio se sintetiza con WebAudio: efectos y una música ambiente
+// generativa. No hay archivos de audio que descargar.
 
 const LS_KEY = 'mateo.sound';
 const LS_VOLUME = 'mateo.music.volume';
-const MUSIC_URL = '/music/tracks.json';
 const MUSIC_BUS = 0.6; // ganancia del bus de música con el volumen por defecto
-const DEFAULT_VOLUME = 70; // 0-100; en 70 suena igual que antes
-// Sonoridad de la música al entrar al master (volumen por defecto). La
-// generativa medía −27,2 LUFS; los temas (EDM con voces) van 1,3 dB abajo
-// para que saltos y efectos se sigan oyendo claro.
-const MUSIC_LUFS = -28.5;
+const DEFAULT_VOLUME = 70; // 0-100
 const BAR = 6.4; // segundos por acorde
 const CHORDS = [
   [53, 57, 60, 64], // Fmaj7
@@ -34,7 +28,7 @@ export class AudioEngine {
     this.musicOn = false;
     this._timer = null;
 
-    // Temas.
+    // Volumen de la música (se guarda).
     let vol = NaN;
     try {
       vol = parseFloat(localStorage.getItem(LS_VOLUME));
@@ -42,88 +36,6 @@ export class AudioEngine {
       /* noop */
     }
     this.volume = Number.isFinite(vol) ? Math.min(100, Math.max(0, vol)) : DEFAULT_VOLUME;
-    this.tracks = [];
-    this.order = [];
-    this.pos = -1;
-    this.track = null;
-    this.failed = 0;
-    this.el = null;
-    this.onTrack = null; // (tema | null) → la interfaz muestra "Tema - Autor"
-    // Música compartida con la sala: { i, start } (start en ms de performance.now).
-    // Con sync, el final de un tema lo decide la sala (onEnded avisa).
-    this.sync = null;
-    this.onEnded = null; // (índice) => void
-    // Con sala, al arrancar se espera su tema un rato antes de elegir uno propio
-    // (si no, suenan dos temas seguidos en el primer segundo).
-    this.awaitSync = false;
-  }
-
-  // Cambia de tema con un fundido corto: baja el que suena, carga el nuevo y
-  // lo sube. Evita el corte seco al saltar.
-  _swap(t, seekTo) {
-    const g = this.trackGain.gain;
-    const lufs = Number.isFinite(t.lufs) ? t.lufs : -14;
-    const level = Math.pow(10, (MUSIC_LUFS - lufs) / 20) / MUSIC_BUS;
-    const now = this.ctx.currentTime;
-    const playing = this.track && !this.el.paused;
-    this.track = t;
-    this.onTrack?.(t);
-    clearTimeout(this._swapTimer);
-    const go = () => {
-      const s = this.ctx.currentTime;
-      g.cancelScheduledValues(s);
-      g.setValueAtTime(0, s);
-      this.el.src = t.file;
-      const start = () => {
-        const at = seekTo ? seekTo() : 0;
-        if (at === null) return; // el tema ya terminó para la sala
-        if (at > 0.5) this.el.currentTime = at;
-        if (this.musicOn) this.el.play().catch(() => {});
-        const s2 = this.ctx.currentTime;
-        g.cancelScheduledValues(s2);
-        g.setValueAtTime(0, s2);
-        g.linearRampToValueAtTime(level, s2 + 0.6);
-      };
-      if (this.el.readyState >= 1) start();
-      else this.el.addEventListener('loadedmetadata', start, { once: true });
-    };
-    if (playing) {
-      g.cancelScheduledValues(now);
-      g.setValueAtTime(g.value, now);
-      g.linearRampToValueAtTime(0, now + 0.3);
-      this._swapTimer = setTimeout(go, 320);
-    } else go();
-  }
-
-  /** La sala manda el tema i, que empezó hace el ms. null = cada uno con su lista. */
-  syncTo(i, el) {
-    if (i == null || !this.tracks[i]) {
-      this.sync = null;
-      return;
-    }
-    this.sync = { i, start: performance.now() - Math.max(0, el || 0) };
-    if (this.el && this.musicOn) this._loadSynced();
-  }
-
-  _loadSynced() {
-    clearTimeout(this._waitTimer);
-    const { i } = this.sync;
-    const t = this.tracks[i];
-    const want = () => {
-      if (!this.sync || this.sync.i !== i) return null;
-      const at = (performance.now() - this.sync.start) / 1000;
-      if (Number.isFinite(this.el.duration) && at >= this.el.duration - 0.5) {
-        this.onEnded?.(i);
-        return null;
-      }
-      return at;
-    };
-    if (this.track !== t) return this._swap(t, want);
-    // Mismo tema (volvió el sonido o se reconectó): se corrige solo si se corrió.
-    const at = want();
-    if (at === null) return;
-    if (Math.abs(this.el.currentTime - at) > 1.5) this.el.currentTime = at;
-    if (this.musicOn) this.el.play().catch(() => {});
   }
 
   get ready() {
@@ -132,26 +44,6 @@ export class AudioEngine {
 
   get musicLevel() {
     return MUSIC_BUS * Math.pow(this.volume / DEFAULT_VOLUME, 1.6);
-  }
-
-  // Lee la lista de temas. Sin lista (o vacía) queda la música generativa.
-  async loadTracks(url = MUSIC_URL) {
-    try {
-      const res = await fetch(url, { cache: 'no-cache' });
-      if (!res.ok) return;
-      const list = await res.json();
-      if (!Array.isArray(list) || !list.length) return;
-      this.tracks = list.filter((t) => t && t.file);
-      this.order = this._shuffle(this.tracks.map((_, i) => i));
-      // Si la música generativa ya estaba sonando, pasa a los temas.
-      if (this.musicOn && !this.el) {
-        this._stopGenerative();
-        this.musicOn = false;
-        this._startMusic();
-      }
-    } catch {
-      /* sin lista: música generativa */
-    }
   }
 
   // Volumen de la música, 0-100 (se guarda).
@@ -167,14 +59,6 @@ export class AudioEngine {
       this.music.gain.cancelScheduledValues(now);
       this.music.gain.setTargetAtTime(this.musicLevel, now, 0.08);
     }
-  }
-
-  _shuffle(a) {
-    for (let i = a.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [a[i], a[j]] = [a[j], a[i]];
-    }
-    return a;
   }
 
   unlock() {
@@ -532,11 +416,6 @@ export class AudioEngine {
     this.musicOn = true;
     const now = this.ctx.currentTime;
     this.music.gain.cancelScheduledValues(now);
-    if (this.tracks.length && this.failed < this.tracks.length) {
-      this.music.gain.setTargetAtTime(this.musicLevel, now, 0.35);
-      this._playTracks();
-      return;
-    }
     this.music.gain.setTargetAtTime(this.musicLevel, now, 1.2);
     this._bar = 0;
     this._nextBar = now + 0.15;
@@ -551,78 +430,11 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
     this.music.gain.cancelScheduledValues(now);
     this.music.gain.setTargetAtTime(0, now, 0.25);
-    // El tema se pausa cuando ya bajó el volumen (sigue desde ahí al volver).
-    if (this.el) {
-      clearTimeout(this._pauseTimer);
-      this._pauseTimer = setTimeout(() => {
-        if (!this.musicOn) this.el.pause();
-      }, 600);
-    }
   }
 
   _stopGenerative() {
     clearInterval(this._timer);
     this._timer = null;
-  }
-
-  // ── Temas ──────────────────────────────────────────────────────────────────
-  _playTracks() {
-    clearTimeout(this._pauseTimer);
-    if (!this.el) {
-      const el = new Audio();
-      el.preload = 'auto';
-      el.addEventListener('ended', () => {
-        if (this.sync) this.onEnded?.(this.sync.i);
-        else this._nextTrack();
-      });
-      el.addEventListener('error', () => {
-        // Tema que no carga: se saltea. Si fallan todos, música generativa.
-        this.failed++;
-        if (this.failed >= this.tracks.length) {
-          this.track = null;
-          this.onTrack?.(null);
-          if (this.musicOn) {
-            this.musicOn = false;
-            this._startMusic();
-          }
-        } else this._nextTrack();
-      });
-      this.el = el;
-      this.trackGain = this.ctx.createGain();
-      this.ctx.createMediaElementSource(el).connect(this.trackGain).connect(this.music);
-    }
-    if (this.sync) this._loadSynced();
-    else if (!this.track) {
-      if (this.awaitSync) {
-        // Hasta 2 s para que llegue el tema de la sala; si no, uno propio.
-        clearTimeout(this._waitTimer);
-        this._waitTimer = setTimeout(() => {
-          if (!this.sync && !this.track && this.musicOn) this._nextTrack();
-        }, 2000);
-      } else this._nextTrack();
-    } else this.el.play().catch(() => {});
-  }
-
-  /** Tema siguiente (dir 1) o anterior (dir -1), solo en este navegador. */
-  step(dir = 1) {
-    if (!this.el || !this.tracks.length || this.failed >= this.tracks.length) return false;
-    if (dir < 0) this.pos = (this.pos - 2 + this.order.length * 2) % this.order.length;
-    this._nextTrack();
-    return true;
-  }
-
-  _nextTrack() {
-    if (!this.tracks.length) return;
-    this.pos++;
-    if (this.pos >= this.order.length) {
-      // Vuelta completa: otro orden, sin repetir el último tema al empezar.
-      const last = this.order[this.order.length - 1];
-      this.order = this._shuffle(this.order.slice());
-      if (this.order.length > 1 && this.order[0] === last) [this.order[0], this.order[1]] = [this.order[1], this.order[0]];
-      this.pos = 0;
-    }
-    // Cada tema se normaliza a la sonoridad de la música (medida al prepararlos).
-    this._swap(this.tracks[this.order[this.pos]]);
   }
 
   _schedule() {

@@ -109,7 +109,6 @@ export class UI extends Emitter {
       this.emit('sound');
       e.currentTarget.blur();
     });
-    this.nowPlaying = $('.now-playing');
 
     // Pausa (Esc): seguir jugando y volumen de la música.
     this.pauseEl = $('.pause');
@@ -119,9 +118,6 @@ export class UI extends Emitter {
     this.pauseResume.addEventListener('click', () => this.emit('resume'));
     // En pantallas táctiles no hay Esc: un botón junto al título abre el menú.
     $('.menu-btn').addEventListener('click', () => this.emit('menu'));
-    this.pauseNow = $('.pause-now');
-    $('.pause-next').addEventListener('click', () => this.emit('next'));
-    $('.pause-prev').addEventListener('click', () => this.emit('prev'));
     this._buildKeycaps();
     this.pauseEl.addEventListener('pointerdown', (e) => {
       if (e.target === this.pauseEl) this.emit('resume');
@@ -664,19 +660,6 @@ export class UI extends Emitter {
       held.clear();
       sync();
     });
-  }
-
-  setTrack(track) {
-    const text = track ? `${track.title} - ${track.artist}` : '';
-    if (this.pauseNow) this.pauseNow.textContent = text;
-    if (this.nowPlaying.textContent === text) return;
-    clearTimeout(this._trackTimer);
-    this.nowPlaying.classList.add('swap');
-    this._trackTimer = setTimeout(() => {
-      this.nowPlaying.textContent = text;
-      this.nowPlaying.title = text;
-      this.nowPlaying.classList.remove('swap');
-    }, 350);
   }
 
   showPause(on, volume) {

@@ -1,6 +1,7 @@
 {
   "name": "leafy-ninja",
   "private": true,
+  "license": "MIT",
   "version": "1.0.0",
   "description": "Leafy Ninja: portfolio interactivo: mundo 3D jugable con three.js",
   "type": "module",

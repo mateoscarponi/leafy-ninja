@@ -124,7 +124,6 @@
         <button type="button" class="sound-toggle" aria-label="Toggle sound" aria-pressed="true">
           <span class="vinyl" aria-hidden="true"><span class="vinyl-disc"><span class="vinyl-label"></span></span><span class="vinyl-sheen"></span></span>
         </button>
-        <p class="now-playing" aria-live="polite"></p>
       </div>
 
       <div class="pause" hidden>
@@ -135,11 +134,6 @@
             <input type="range" class="pause-slider" min="0" max="100" step="1" value="70" aria-label="Music volume" />
             <span class="pause-value">70</span>
           </label>
-          <div class="pause-track">
-            <button type="button" class="pause-skip pause-prev" aria-label="Previous song"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
-            <p class="pause-now" aria-live="polite"></p>
-            <button type="button" class="pause-skip pause-next" aria-label="Next song"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
-          </div>
           <form class="nick" hidden>
             <span class="nick-label">Nickname</span>
             <span class="nick-field">

@@ -1,9 +1,9 @@
 # Leafy Ninja: portfolio interactivo
 
 Un mundo 3D chiquito y jugable: islas flotantes en un atardecer de otoño con la paleta de Built by Oak, un **mini ninja** que se maneja con **WASD o flechas**, **hasta tres saltos con Space**, un **parkour por zonas** con banderas y monedas, una galería **Works** con pantalla gigante, una sección **About** en una casita y un **puesto de café** para recibir donaciones.
-Escrito de cero: personaje, mapa, paleta, sonidos y código son originales, y no hay assets descargados.
+Escrito de cero: personaje, mapa, paleta, sonidos, música y código son originales, y no hay assets descargados. Todo el audio (efectos y música ambiente) se sintetiza en el navegador con WebAudio.
 
-La versión anterior (noche, robot) quedó guardada en `../_backups/mateo-dev-v1-noche/`.
+Se juega en <https://leafyninja.com>.
 
 ## Cómo verlo
 
@@ -101,6 +101,8 @@ src/
 
 El progreso (quests, zonas, monedas, tutorial y sonido) se guarda en `localStorage` con claves `mateo.*`. Para empezar de cero, borralas desde las DevTools.
 
-## Licencias
+## Licencia
 
-three.js, three-mesh-bvh y qrcode-generator (MIT). Fuentes Unbounded, Inter y JetBrains Mono vía Fontsource (SIL OFL). Todo lo demás es de este proyecto.
+El código es open source bajo la licencia [MIT](LICENSE). Dependencias: three.js, three-mesh-bvh y qrcode-generator (MIT); fuentes Unbounded, Inter y JetBrains Mono vía Fontsource (SIL OFL).
+
+La licencia MIT cubre el código. No cubre el nombre y la marca Leafy Ninja ni Built by Oak, ni las capturas y videos de otros sitios en `public/works/`.

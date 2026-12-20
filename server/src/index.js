@@ -16,10 +16,6 @@ import { DurableObject } from 'cloudflare:workers';
 //                     { t:'full' }                    sala llena
 //    cliente → sala   { t:'n', name }                 cambiar mi apodo (si está
 //                                                     ocupado vuelve el actual)
-//    cliente → sala   { t:'m', op, n, i }             música: 'start' | 'next' |
-//                                                     'prev' | 'end' (terminó i)
-//    sala → cliente   { t:'m', i, el }                tema i, que empezó hace el ms
-//                     (también va en 'hi' como music): todos oyen lo mismo
 //
 //  Récords por zona (cronómetro):
 //    cliente → sala   { t:'rs', z }                   arranqué la zona z
@@ -100,9 +96,8 @@ export class Room extends DurableObject {
       const p = ws.deserializeAttachment();
       return { id: p.id, name: p.name, color: p.color, s: this.last.get(p.id) || null };
     });
-    const music = await this._music();
     const board = await this._records('get');
-    server.send(JSON.stringify({ t: 'hi', ...me, peers, music: music ? { i: music.i, el: Date.now() - music.at } : null, board }));
+    server.send(JSON.stringify({ t: 'hi', ...me, peers, board }));
     this._broadcast(server, { t: 'j', ...me });
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -116,42 +111,6 @@ export class Room extends DurableObject {
       if (p && !p.gone && p.name) out.add(p.name.toLowerCase());
     }
     return out;
-  }
-
-  // Tema que suena en la sala: { i, n, at }. Se guarda en el almacenamiento
-  // del Durable Object para sobrevivir a la hibernación.
-  async _music() {
-    if (this.music === undefined) this.music = (await this.ctx.storage.get('music')) || null;
-    return this.music;
-  }
-
-  async _setMusic(i, n) {
-    this.music = { i, n, at: Date.now() };
-    await this.ctx.storage.put('music', this.music);
-    const text = JSON.stringify({ t: 'm', i, el: 0 });
-    for (const ws of this.ctx.getWebSockets()) {
-      if (ws.deserializeAttachment()?.gone) continue;
-      try {
-        ws.send(text);
-      } catch {
-        /* conexión cerrándose */
-      }
-    }
-  }
-
-  async _musicOp(msg) {
-    const n = Math.max(1, Math.min(500, msg.n | 0));
-    const cur = await this._music();
-    const valid = cur && cur.n === n && cur.i < n;
-    if (msg.op === 'start') {
-      if (!valid) await this._setMusic(Math.floor(Math.random() * n), n);
-    } else if (msg.op === 'next' || msg.op === 'prev') {
-      const base = valid ? cur.i : 0;
-      await this._setMusic((base + (msg.op === 'next' ? 1 : n - 1)) % n, n);
-    } else if (msg.op === 'end') {
-      // Varios navegadores avisan que terminó el mismo tema: se avanza una vez.
-      if (valid && msg.i === cur.i && Date.now() - cur.at > 5000) await this._setMusic((cur.i + 1) % n, n);
-    }
   }
 
   // ── Récords ────────────────────────────────────────────────────────────────
@@ -258,10 +217,6 @@ export class Room extends DurableObject {
     try {
       msg = JSON.parse(message);
     } catch {
-      return;
-    }
-    if (msg?.t === 'm') {
-      await this._musicOp(msg);
       return;
     }
     if (typeof msg?.t === 'string' && msg.t[0] === 'r' && msg.t.length === 2) {

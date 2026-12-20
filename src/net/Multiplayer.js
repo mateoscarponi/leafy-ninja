@@ -187,7 +187,6 @@ export class Multiplayer {
     this.status = 'off';
     this.onChange = null; // (count) => void
     this.onTaken = null; // (apodo pedido) => void
-    this.onMusic = null; // ({ i, el } | null) => void: tema de la sala
     this.onBoard = null; // ([{ name, ms } | null]) => void: récords por zona
     this.onRecord = null; // ({ z, name, ms }) => void: alguien hizo un récord
     this.onRunResult = null; // ({ z, ms, rank, ok }) => void: mi corrida
@@ -202,13 +201,6 @@ export class Multiplayer {
   run(t, z, ms) {
     if (!this.online) return false;
     this.ws.send(JSON.stringify({ t, z, ms }));
-    return true;
-  }
-
-  // Música compartida: 'start' | 'next' | 'prev' | 'end'. Devuelve false sin sala.
-  music(op, n, i) {
-    if (!this.online) return false;
-    this.ws.send(JSON.stringify({ t: 'm', op, n, i }));
     return true;
   }
 
@@ -239,7 +231,6 @@ export class Multiplayer {
       for (const r of this.remotes.values()) r.dispose(this.scene);
       this.remotes.clear();
       this.onChange?.(0);
-      this.onMusic?.(null);
       if (this.status !== 'full') this._later();
     };
     ws.onerror = () => {};
@@ -263,7 +254,6 @@ export class Multiplayer {
     if (m.t === 'hi') {
       this.me = { id: m.id, name: m.name, color: m.color };
       this._myTag();
-      this.onMusic?.(m.music || { i: null });
       if (Array.isArray(m.board)) this.onBoard?.(m.board);
       const nick = savedNick();
       if (nick && nick !== m.name) this.ws.send(JSON.stringify({ t: 'n', name: nick }));
@@ -285,8 +275,7 @@ export class Multiplayer {
         this.me.name = m.name;
         this._myTag();
       } else this.remotes.get(m.id)?.rename(m.name);
-    } else if (m.t === 'm') this.onMusic?.(m);
-    else if (m.t === 'rr') this.onRunResult?.(m);
+    } else if (m.t === 'rr') this.onRunResult?.(m);
     else if (m.t === 'rec') {
       if (Array.isArray(m.board)) this.onBoard?.(m.board);
       this.onRecord?.(m);
